@@ -1,0 +1,36 @@
+{
+  "name": "clawquest-server",
+  "version": "1.0.0",
+  "description": "CLAWQUEST: AI Agent MMO Game Server",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "start:prod": "mkdir -p ${DATA_DIR:-data} && node dist/index.js",
+    "test": "vitest run",
+    "action-token": "tsx scripts/action_token.ts",
+    "admin:reset": "tsx scripts/admin/reset.ts",
+    "admin:trigger-tick": "tsx scripts/admin/trigger-tick.ts",
+    "admin:status": "tsx scripts/admin/status.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.73.0",
+    "better-sqlite3": "^11.7.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.4",
+    "express": "^4.21.2",
+    "uuid": "^11.0.5",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.7",
+    "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.5.13",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

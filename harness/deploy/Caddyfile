@@ -1,0 +1,181 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Combined Caddyfile — CLAWQUEST game + tilegame-harness webhook listener.
+#
+# Two vhosts, two trust boundaries:
+#
+#   game.example.com  → reverse_proxy 127.0.0.1:3000   (CLAWQUEST game)
+#                       — public dashboard, public map, public skill docs,
+#                         WebSocket. Loopback-only surfaces (/api/agent/*,
+#                         /api/action/*, /api/admin/*) are 404'd at the edge.
+#
+#   hooks.example.com → reverse_proxy 127.0.0.1:8765   (harness webhook)
+#                       — /hooks/game/<agent_id> only, gated by an IP
+#                         allowlist of the game server's outbound IP. The
+#                         harness's other webhook surfaces (/hooks/owner/*,
+#                         /hooks/peer/*) are in-process only and 404'd here
+#                         as defense in depth.
+#
+# Both hostnames are PLACEHOLDERS — replace `game.example.com` and
+# `hooks.example.com` with your real DNS records. Caddy will provision
+# Let's Encrypt certificates on first start; HTTP-01 challenge requires
+# port 80 reachable from the internet. See deploy/README.md.
+#
+# Layer references:
+#   - LAYER1 (binding): the game listens on 127.0.0.1:3000 — see
+#     game/server/.env.example HOST var.
+#   - LAYER2 (auth):    /api/agent/:id/*  and /api/action/:id/* require
+#     a per-agent bearer token at the application layer
+#     (game/server/src/auth/middleware.ts). Caddy adds the edge defense:
+#     these paths are 404'd from the public vhost even if the app
+#     middleware is mis-wired.
+#   - LAYER4 (process): see deploy/systemd/*.service for hardened units.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Global options
+{
+	# Operator email — Let's Encrypt sends expiry notices here.
+	# REPLACE with a real address you read.
+	email ops@example.com
+
+	# Expose Caddy's internal Prometheus metrics on the admin endpoint
+	# (default 127.0.0.1:2019/metrics). Comment out if you don't want
+	# the admin endpoint at all.
+	metrics
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VHOST 1 — game.example.com
+# CLAWQUEST: public dashboard surface only. Loopback-only surfaces are
+# 404'd at the edge.
+# ─────────────────────────────────────────────────────────────────────────────
+game.example.com {
+	# Compression for the static dashboard payload.
+	encode gzip zstd
+
+	# Body-size cap. The public surface only takes small reads; nothing
+	# legitimately exceeds 256 KB. Matches the harness vhost convention.
+	request_body {
+		max_size 256KB
+	}
+
+	# Structured access log. Operator ships these somewhere durable.
+	log {
+		output file /var/log/caddy/game.access.log {
+			roll_size 10MB
+			roll_keep 10
+		}
+		format json
+	}
+
+	# ── Loopback-only — DEFENSE-IN-DEPTH 404 ──────────────────────────
+	# These paths are mounted by the game but should NEVER be reachable
+	# from the public internet. The harness reaches them over 127.0.0.1
+	# (it shares the host). Layer-2 auth (Bearer agt_*) is the primary
+	# defense; this 404 is the edge defense in case auth is mis-wired
+	# or a future endpoint forgets the middleware.
+	#
+	# Order matters: handle directives compete on prefix match; the
+	# narrowest must come first. Caddy resolves these top-down.
+	handle /api/agent/* {
+		respond 404
+	}
+	handle /api/action/* {
+		respond 404
+	}
+	handle /api/admin/* {
+		respond 404
+	}
+
+	# ── Public dashboard surface ──────────────────────────────────────
+	# Map (read-only world view, no agent details).
+	handle /api/map/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Skill docs — agent-facing markdown that the LLM fetches. Public
+	# because the game templates BASE_URL into them dynamically.
+	handle /skill.md {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle /heartbeat.md {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Health probe — used by uptime monitors. {"status":"ok",...}
+	handle /api/health {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Dashboard chat endpoints — opt-in per-agent; the dashboard UI
+	# (station-zero.html) calls these from the operator's browser.
+	handle /api/dashboard/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# WebSocket — real-time game events to the dashboard.
+	# Caddy auto-detects the Upgrade header on reverse_proxy.
+	handle /ws {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Root + dashboard static assets (station-zero.html + js/tiles/etc).
+	# This catches the SPA shell and any unknown /asset path; the game
+	# returns 404 for genuinely missing files.
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VHOST 2 — hooks.example.com
+# Harness webhook listener. ONLY /hooks/game/<agent_id> reachable, and
+# ONLY from the allowlisted game-server IP. Other webhook paths are 404'd.
+# ─────────────────────────────────────────────────────────────────────────────
+hooks.example.com {
+	# Body cap — block runaway payloads before they hit the Python process.
+	# Matches the existing harness deployment doc convention (1MB).
+	request_body {
+		max_size 1MB
+	}
+
+	# Structured access log — same shape as the game vhost.
+	log {
+		output file /var/log/caddy/hooks.access.log {
+			roll_size 10MB
+			roll_keep 10
+		}
+		format json
+	}
+
+	# Cheap pre-filter: only your known game-server IP reaches
+	# /hooks/game/*. REPLACE 203.0.113.42 with your game server's
+	# actual outbound IP (or a CIDR range).
+	@gameserver remote_ip 203.0.113.42
+
+	# ── 404 the loopback-only surfaces ────────────────────────────────
+	# `/hooks/owner/*` and `/hooks/peer/*` are injected in-process by
+	# the gateway adapters (Telegram, Discord, WhatsApp); they should
+	# NEVER be reachable from the public internet. 404 at the edge is
+	# defense-in-depth.
+	handle /hooks/owner/* {
+		respond 404
+	}
+	handle /hooks/peer/* {
+		respond 404
+	}
+
+	# ── Authorized webhook traffic ────────────────────────────────────
+	# The matcher inside `reverse_proxy` is per-handle: only requests
+	# matching @gameserver get proxied; others fall through to the
+	# explicit 403 below (so non-allowlisted IPs get a clear "this is
+	# locked down" signal, not a misleading 404).
+	handle /hooks/game/* {
+		reverse_proxy @gameserver 127.0.0.1:8765
+		respond 403
+	}
+
+	# Everything else: 404. Don't leak surface.
+	handle {
+		respond 404
+	}
+}

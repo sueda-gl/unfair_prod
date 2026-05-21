@@ -1,0 +1,126 @@
+# =============================================================================
+# Local production-shape smoke test for the tilegame deployment.
+#
+# Runs three containers that mirror the VPS topology:
+#
+#   caddy            — reverse proxy. Exposed on host :8080 (game vhost)
+#                      and :8081 (hooks vhost). HTTP-only — the local
+#                      smoke test does not test TLS. In production Caddy
+#                      provisions Let's Encrypt certs automatically.
+#
+#   clawquest-game   — built from ../../game/server/Dockerfile.
+#                      Listens on :3000 inside the internal Docker
+#                      network. Not exposed to the host.
+#
+#   tilegame-harness — built from ../Dockerfile.
+#                      Listens on :8765 inside the internal Docker
+#                      network. Not exposed to the host.
+#
+# Trust boundary: the `app` network is internal — only Caddy crosses
+# it. The host can only reach the services via Caddy on :8080/:8081.
+#
+# Usage:
+#   cd deploy/
+#   cp .env.example .env       # tweak if you want real LLM creds
+#   docker-compose up --build  # add -d for background
+#
+# Smoke tests (after `up`):
+#   curl -s http://localhost:8080/api/health        # 200 {"status":"ok",...}
+#   curl -s http://localhost:8080/api/agent/x/world # 404 (loopback-only)
+#   curl -s http://localhost:8080/api/admin/foo     # 404 (loopback-only)
+#   curl -s http://localhost:8081/hooks/owner/foo   # 404 (loopback-only)
+#
+# The harness container will likely exit immediately if you don't
+# provide real bot tokens (TELEGRAM_BOT_TOKEN / DISCORD_BOT_TOKEN)
+# and an owner_map.yaml. That's expected — the smoke test's job is
+# to verify the edge config, not to boot a fully-functional harness.
+# See deploy/seed/ for a minimal owner_map.yaml that gets the
+# webhook listener up if you want to exercise vhost #2 end-to-end.
+# =============================================================================
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: tilegame-caddy
+    restart: unless-stopped
+    ports:
+      # Host:container — pick non-standard host ports so we don't
+      # collide with anything else running on dev's Mac.
+      - "8080:8080"   # game vhost
+      - "8081:8081"   # hooks vhost
+    volumes:
+      # Use the dev-local Caddyfile (Caddyfile.local) which listens on
+      # HTTP :8080/:8081 with the placeholder hostnames bound to
+      # localhost. The prod Caddyfile in this dir uses real hostnames
+      # + auto-HTTPS and won't bind cleanly without DNS.
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - app
+    depends_on:
+      - clawquest-game
+      - tilegame-harness
+
+  clawquest-game:
+    build:
+      context: ../../game/server
+      dockerfile: Dockerfile
+    container_name: clawquest-game
+    restart: unless-stopped
+    # No `ports:` — only reachable from inside the `app` network.
+    environment:
+      PORT: 3000
+      HOST: 0.0.0.0           # required so Caddy can reach it across the bridge
+      DATA_DIR: /data
+      BASE_URL: http://localhost:8080
+      NODE_ENV: production
+    volumes:
+      # Frontend assets live one dir up in the repo and aren't
+      # part of the Dockerfile's COPY (intentional — keep image lean,
+      # let Compose mount them so a dev edit takes effect on restart).
+      - ../../game/frontend:/app/frontend:ro
+      # SQLite + WAL.
+      - clawquest-data:/data
+    networks:
+      - app
+
+  tilegame-harness:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: tilegame-harness
+    restart: unless-stopped
+    # No `ports:` — webhook listener reachable only via Caddy.
+    environment:
+      # Smoke-test defaults. Override by copying .env.example → .env
+      # in this directory and adding `env_file: [./.env]` here, OR by
+      # exporting vars in your shell before `docker-compose up`.
+      # Real LLM credentials only matter if you want to test outbound
+      # /hooks/game/* traffic actually waking an agent.
+      LLM_PROVIDER: openai
+      LLM_API_KEY: sk-dummy
+      LLM_BASE_URL: https://api.openai.com/v1
+      LLM_MODEL: gpt-5.4-mini
+      WEBHOOK_HOST: 0.0.0.0
+      WEBHOOK_PORT: 8765
+      TILEGAME_HOME: /home/tilegame/.tilegame
+    volumes:
+      # Persistent harness state. Seed YAML files (if any) live here.
+      - tilegame-home:/home/tilegame/.tilegame
+    networks:
+      - app
+
+networks:
+  app:
+    driver: bridge
+    # Internal-only: services on this network can't reach the host's
+    # other services. Caddy publishes its ports separately above.
+    # (Leaving internal=false because Caddy needs to fetch upstream
+    # images / DNS during build; set internal=true once running.)
+
+volumes:
+  caddy-data:
+  caddy-config:
+  clawquest-data:
+  tilegame-home:

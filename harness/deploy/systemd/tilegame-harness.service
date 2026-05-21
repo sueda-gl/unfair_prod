@@ -1,0 +1,66 @@
+[Unit]
+Description=Tilegame Agent Harness (Python gateway + webhook listener)
+Documentation=https://github.com/your-org/tilegame-harness/blob/main/docs/DEPLOYMENT.md
+After=network.target
+# Optional: ensure the game is up first so the harness's outbound
+# http_call to the game won't 502 on initial boot.
+After=clawquest-game.service
+
+[Service]
+Type=simple
+User=tilegame
+Group=tilegame
+
+# Where the venv + source live. Operator clones the repo here and
+# runs `python -m venv .venv && .venv/bin/pip install -e .[messaging]`
+# during install (see deploy/README.md).
+WorkingDirectory=/srv/tilegame-harness
+ExecStart=/srv/tilegame-harness/.venv/bin/python run_gateway.py
+
+# Environment file — operator copies .env.example and fills in real
+# LLM credentials, bot tokens, etc. Permissions 0600 owned by tilegame.
+EnvironmentFile=/srv/tilegame-harness/.env
+
+# Explicit TILEGAME_HOME so the unit doesn't rely on the user's
+# $HOME being read (ProtectHome=true would block it anyway). This
+# directory holds owner_map.yaml, webhook_tokens.yaml,
+# game_tokens.yaml, session DBs, bot_pool/, and agents/<id>/skills.
+Environment=TILEGAME_HOME=/home/tilegame/.tilegame
+
+# ── Restart policy ────────────────────────────────────────────────────
+Restart=on-failure
+RestartSec=5
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+# ── Hardening (Layer 4) ───────────────────────────────────────────────
+NoNewPrivileges=true
+
+# Filesystem isolation. The harness needs to read+write TILEGAME_HOME
+# (sessions, tokens, schedule store, bot pool, agent skills). Punch a
+# hole through ProtectSystem for that one path. ProtectHome=true
+# blocks /home access in general; ReadWritePaths overrides for the
+# specific subdir.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/home/tilegame/.tilegame
+
+# Kernel/namespace surface reduction.
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native
+
+# Network: outbound to Telegram/Discord/LLM API + inbound on
+# 127.0.0.1:8765. UNIX sockets for the WhatsApp bridge subprocess.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

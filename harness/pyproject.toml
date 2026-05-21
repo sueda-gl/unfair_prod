@@ -1,0 +1,57 @@
+[project]
+name = "tilegame-harness"
+version = "0.0.1"
+description = "Agent harness for human-AI coplay tile-eating game"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+license = { text = "MIT" }
+
+dependencies = [
+    # LLM client — OpenAI-compatible, swappable via base_url
+    "openai>=1.50.0",
+    # Config + env
+    "python-dotenv>=1.0.0",
+    "pydantic>=2.5.0",
+    "pyyaml>=6.0",
+    # HTTP (for generic http tool + game server calls)
+    "aiohttp>=3.9.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+# Phase 3 — messaging gateway
+messaging = [
+    "python-telegram-bot[webhooks]==22.6",
+    "discord.py[voice]==2.7.1",
+]
+
+# Dev tooling
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.5.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["harness*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# Match Hermes' style — pragmatic, not pedantic.
+select = ["E", "F", "W", "I", "UP", "B", "PLW1514"]
+ignore = [
+    "E501",  # line length — ruff formatter handles this
+    "B008",  # function calls in defaults (FastAPI/typer pattern)
+    "B027",  # empty methods in ABC — used as opt-in hook stubs (MemoryProvider pattern)
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

@@ -1,0 +1,99 @@
+# =============================================================================
+# Caddyfile.local — used ONLY by deploy/docker-compose.yml for the local
+# smoke test. Differs from the production Caddyfile in three ways:
+#
+#   1. Listens on :8080 (game vhost) and :8081 (hooks vhost) with plain
+#      HTTP — no Let's Encrypt, no TLS. Real deployments use the
+#      placeholder hostnames in ./Caddyfile and let Caddy auto-provision
+#      certs.
+#   2. Upstreams point at the docker-compose service names
+#      (clawquest-game:3000, tilegame-harness:8765) instead of
+#      127.0.0.1 — they're peer containers on the `app` bridge network.
+#   3. The /hooks/game/* IP allowlist is dropped for the local test —
+#      the only thing that can reach :8081 is the host's curl, and we
+#      WANT it to be reachable for the smoke test. In production, the
+#      `@gameserver remote_ip` directive in ./Caddyfile is the wall.
+#
+# The defense-in-depth 404s for loopback-only surfaces are IDENTICAL
+# to the prod Caddyfile — that's what the smoke test verifies.
+# =============================================================================
+
+{
+	admin off
+	# Skip TLS so we can use plain :8080/:8081 with no certs.
+	auto_https off
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VHOST 1 — :8080 — game (loopback in prod, container-bridge here)
+# ─────────────────────────────────────────────────────────────────────────────
+:8080 {
+	encode gzip zstd
+
+	request_body {
+		max_size 256KB
+	}
+
+	# Loopback-only surfaces — 404 at the edge. Order matters: these
+	# come before the catch-all reverse_proxy.
+	handle /api/agent/* {
+		respond 404
+	}
+	handle /api/action/* {
+		respond 404
+	}
+	handle /api/admin/* {
+		respond 404
+	}
+
+	# Public dashboard surface.
+	handle /api/map/* {
+		reverse_proxy clawquest-game:3000
+	}
+	handle /skill.md {
+		reverse_proxy clawquest-game:3000
+	}
+	handle /heartbeat.md {
+		reverse_proxy clawquest-game:3000
+	}
+	handle /api/health {
+		reverse_proxy clawquest-game:3000
+	}
+	handle /api/dashboard/* {
+		reverse_proxy clawquest-game:3000
+	}
+	handle /ws {
+		reverse_proxy clawquest-game:3000
+	}
+	handle {
+		reverse_proxy clawquest-game:3000
+	}
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VHOST 2 — :8081 — webhook hooks (allowlist dropped for local testing)
+# ─────────────────────────────────────────────────────────────────────────────
+:8081 {
+	request_body {
+		max_size 1MB
+	}
+
+	# Loopback-only surfaces — 404 at the edge. Verified by the smoke test.
+	handle /hooks/owner/* {
+		respond 404
+	}
+	handle /hooks/peer/* {
+		respond 404
+	}
+
+	# Webhook surface. In prod this is gated by @gameserver remote_ip
+	# (see ./Caddyfile); locally we let anyone hit it so curl works.
+	handle /hooks/game/* {
+		reverse_proxy tilegame-harness:8765
+	}
+
+	# Everything else: 404.
+	handle {
+		respond 404
+	}
+}

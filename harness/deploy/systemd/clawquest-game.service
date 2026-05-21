@@ -1,0 +1,68 @@
+[Unit]
+Description=CLAWQUEST game server (Node.js, SQLite-backed)
+Documentation=https://github.com/your-org/tilegame-harness/blob/main/deploy/README.md
+After=network.target
+# If you co-locate Caddy, prefer ordering so Caddy comes up after the
+# game; that way the first 502 window during boot is shorter.
+Before=caddy.service
+
+[Service]
+Type=simple
+User=clawquest
+Group=clawquest
+
+# Where the built JS lives. Operator deploys to /srv/clawquest-game/
+# and runs `npm ci && npm run build` once during install (see
+# deploy/README.md). The unit just runs the prebuilt output.
+WorkingDirectory=/srv/clawquest-game/server
+ExecStart=/usr/bin/node dist/index.js
+
+# Environment file — operator creates from .env.example. Permissions
+# should be 0600 owned by the clawquest user. Anything secret (none
+# today, but BASE_URL for prod) lives here, not on the cmdline.
+EnvironmentFile=/srv/clawquest-game/server/.env
+
+# ── Restart policy ────────────────────────────────────────────────────
+Restart=on-failure
+RestartSec=5
+# Cap restart storms — if the process exits-on-start 10 times in 5
+# minutes, stop trying (something is broken; the operator needs to look).
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+# ── Hardening (Layer 4) ───────────────────────────────────────────────
+# Block escalation surfaces. See `systemd.exec(5)` for the catalog.
+NoNewPrivileges=true
+
+# Filesystem isolation:
+#   ProtectSystem=strict — / is read-only, /usr /boot /efi are RO too.
+#   ProtectHome=true     — /home, /root, /run/user are inaccessible.
+#   PrivateTmp=true      — fresh /tmp, /var/tmp per-unit.
+# ReadWritePaths punches a hole through ProtectSystem for the SQLite
+# data dir. Keep this in sync with DATA_DIR in /srv/clawquest-game/server/.env.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/clawquest
+
+# Kernel/namespace surface reduction. These are safe for a Node.js
+# server with no native modules requiring raw syscalls.
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+MemoryDenyWriteExecute=false  # better-sqlite3 needs WX for native code
+SystemCallArchitectures=native
+
+# Network: only allow IPv4/IPv6 sockets. No raw sockets, no Bluetooth,
+# no Netlink (except routing, which Node needs for DNS).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+# Process limits — sensible defaults for a low-hundreds-of-users game.
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

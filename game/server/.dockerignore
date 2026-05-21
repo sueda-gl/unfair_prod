@@ -1,0 +1,13 @@
+# Keep the build context lean.
+node_modules
+dist
+data
+.env
+.env.*
+!.env.example
+*.log
+.git
+.gitignore
+.DS_Store
+tests
+vitest.config.ts
