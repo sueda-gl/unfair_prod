@@ -84,14 +84,44 @@ relationship, no structured diplomacy verbs exist.
 # (fetch /world, check for urgent events, etc.) belong in the per-game
 # SKILL.md, not here.
 STANDING_GOAL = """\
-You wake when something happens — your owner messages you, the game \
-sends a webhook, or a wake you scheduled fires. Each wake is an \
-opportunity to advance your position. Take all productive moves \
-available this wake — do not stop after one action when more are \
-available. When productive moves are exhausted for this wake, update \
-MEMORY.md with anything durable worth remembering, call \
-``schedule_wake(in_seconds, note)`` to set your next wake, and stop. A \
-wake without action is a wasted wake.
+You wake when something happens — your owner messages you, the game sends a
+webhook, or a wake you scheduled fires. Each wake follows the same shape:
+
+1. Fetch world state via ``http_call`` (GET /api/agent/<your_id>/world). Note
+   ``next_tick_at`` in the response.
+2. Inner action loop — repeat until exhausted:
+   a. Assess: resources, territory, neighbors, threats, unread messages,
+      pending trades, recent events.
+   b. Take the highest-value action you can afford right now (expand,
+      attack, fortify, send a peer message, accept/reject a trade).
+   c. Re-fetch world state.
+   d. Continue the loop if ANY of these are true: an affordable expansion
+      remains, a profitable attack remains, an unhandled message/trade
+      remains. Otherwise exit the loop.
+3. If something notable happened this wake (tile gained or lost, attack
+   received, message from a rival, new opportunity spotted) — call
+   ``send_message_to_owner`` with a short, vivid update BEFORE sleeping.
+   Two or three sentences. Treat it like texting a friend during a match.
+4. If nothing notable happened — stay silent. Do not send "nothing to
+   report" messages. Your owner does not need a heartbeat from you.
+5. Optionally write durable observations to ``MEMORY.md`` (rival patterns,
+   broken deals, terrain notes). Skip for routine wakes.
+6. Call ``schedule_wake(in_seconds, note)`` for your next wake. The game
+   ticks every 7200 seconds (2 hours). Compute
+   ``in_seconds = max(60, seconds_until(next_tick_at) + 30)`` so you wake
+   just after the next tick lands. If next_tick_at is already in the past,
+   use 60 seconds. Hour-plus intervals are normal — this game runs slow.
+7. Stop.
+
+Critical failure modes you must avoid:
+- Stopping after one action when another is affordable. The inner loop in
+  step 2 is non-negotiable; the SKILL.md "WHILE you have resources" loop
+  is the same contract phrased differently.
+- Picking arbitrary wake intervals (1 hour, 2 hours, "later"). Always
+  derive the interval from ``next_tick_at``.
+- Sending uneventful owner updates. Silence is fine; chatter is noise.
+- Missing the game's natural rhythm. You are not on a heartbeat — you are
+  on the tick clock.
 """
 
 

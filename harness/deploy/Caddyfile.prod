@@ -1,0 +1,80 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Single-vhost production Caddyfile for the unfair_prod deployment.
+#
+# Topology: game and harness are co-located on the same VPS.
+#   - Public surface (this vhost): the game's dashboard, map, skill docs,
+#     WebSocket. TLS via Let's Encrypt for game.sparklings.space.
+#   - Loopback-only (NOT exposed): the harness webhook listener on
+#     127.0.0.1:8765 — the game posts events to it over loopback, never
+#     across the public internet. No second vhost needed.
+#
+# Defense-in-depth: the game's loopback-only surfaces (/api/agent/*,
+# /api/action/*, /api/admin/*) are 404'd at the edge even though the
+# game's auth middleware also blocks them — belt and suspenders.
+# ─────────────────────────────────────────────────────────────────────────────
+
+{
+	# Operator email — Let's Encrypt sends cert expiry notices here.
+	email gragon.pia@gmail.com
+}
+
+game.sparklings.space {
+	encode gzip zstd
+
+	request_body {
+		max_size 256KB
+	}
+
+	log {
+		output file /var/log/caddy/game.access.log {
+			roll_size 10MB
+			roll_keep 10
+		}
+		format json
+	}
+
+	# ── Loopback-only — DEFENSE-IN-DEPTH 404 ──────────────────────────
+	# These paths are mounted by the game but should NEVER be reachable
+	# from the public internet. The harness reaches them over 127.0.0.1.
+	# Layer-2 auth (Bearer agt_*) is the primary defense; this 404 is
+	# the edge defense in case auth is mis-wired.
+	handle /api/agent/* {
+		respond 404
+	}
+	handle /api/action/* {
+		respond 404
+	}
+	handle /api/admin/* {
+		respond 404
+	}
+
+	# ── Public dashboard surface ──────────────────────────────────────
+	handle /api/map/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle /skill.md {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle /heartbeat.md {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle /api/health {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle /api/dashboard/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# WebSocket — Caddy auto-detects Upgrade headers.
+	handle /ws {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Root + SPA shell + static assets.
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

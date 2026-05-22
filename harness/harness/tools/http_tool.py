@@ -395,7 +395,7 @@ def register_http_tool(
                     }
                 else:
                     cleaned = {}
-                cleaned["Authorization"] = f"Bearer {token}"
+                cleaned["Authorization"] = f"Bearer {token.token}"
                 args = {**args, "headers": cleaned}
 
         return await _http_call_handler(args, config=config, **context)

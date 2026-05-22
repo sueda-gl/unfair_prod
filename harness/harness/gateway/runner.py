@@ -488,6 +488,11 @@ class GatewayRunner:
         session_id = summary.get("session_id")
         if not session_id:
             return
+        # Skip the auto-reply when the agent already delivered via the
+        # send_message_to_owner tool earlier in the same turn — otherwise
+        # the owner gets the same content twice (tool send + auto-reply).
+        if self._messaging_tool_fired_in_turn(session_id):
+            return
         text = self._fetch_last_assistant_text(session_id)
         if not text:
             return
@@ -513,6 +518,21 @@ class GatewayRunner:
             if m.get("role") == "assistant" and m.get("content"):
                 return m["content"]
         return None
+
+    def _messaging_tool_fired_in_turn(self, session_id: str) -> bool:
+        """True if the agent invoked ``send_message_to_owner`` during the
+        most recent turn (the span since the latest ``user`` message)."""
+        msgs = self.session_db.get_messages(session_id=session_id)
+        for m in reversed(msgs):
+            if m.get("role") == "user":
+                return False
+            if m.get("role") != "assistant":
+                continue
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function") if isinstance(tc, dict) else None
+                if isinstance(fn, dict) and fn.get("name") == "send_message_to_owner":
+                    return True
+        return False
 
     # ------------------------------------------------------------------ #
     # Agent LRU cache

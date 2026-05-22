@@ -14,12 +14,12 @@ Group=tilegame
 # Where the venv + source live. Operator clones the repo here and
 # runs `python -m venv .venv && .venv/bin/pip install -e .[messaging]`
 # during install (see deploy/README.md).
-WorkingDirectory=/srv/tilegame-harness
-ExecStart=/srv/tilegame-harness/.venv/bin/python run_gateway.py
+WorkingDirectory=/srv/harness
+ExecStart=/srv/harness/.venv/bin/python run_gateway.py
 
 # Environment file — operator copies .env.example and fills in real
 # LLM credentials, bot tokens, etc. Permissions 0600 owned by tilegame.
-EnvironmentFile=/srv/tilegame-harness/.env
+EnvironmentFile=/srv/harness/.env
 
 # Explicit TILEGAME_HOME so the unit doesn't rely on the user's
 # $HOME being read (ProtectHome=true would block it anyway). This
