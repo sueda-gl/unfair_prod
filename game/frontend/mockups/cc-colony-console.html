@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Colony Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  /* ============================================================
+     STATION ZERO — "COLONY CONSOLE"
+     Flat, muted, pixel-native. NO neon. NO glow.
+     ============================================================ */
+  :root {
+    --backdrop:   #0d0f18;
+    --panel:      #1b2233;
+    --panel-2:    #222b40;   /* slightly raised surface */
+    --sunken:     #141a28;   /* recessed wells */
+    --border:     #2e3a52;   /* solid 2-3px borders */
+    --border-lo:  #232c40;
+
+    --ink:        #cdd6e8;   /* primary body text */
+    --ink-dim:    #8593ad;   /* secondary text */
+    --ink-faint:  #5a647e;
+
+    /* tileset-drawn accents — muted, never glowing */
+    --teal:  #5f9e97;   /* dusty teal   */
+    --clay:  #c79a6b;   /* warm clay    */
+    --sage:  #86a878;   /* muted sage   */
+    --slate: #7d90b8;   /* slate-blue   */
+    --rust:  #b56b5a;   /* low/warning  */
+
+    --label: 'Press Start 2P', monospace;
+    --body:  'VT323', 'Silkscreen', monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--backdrop);
+    color: var(--ink);
+    font-family: var(--body);
+    overflow: hidden;
+    -webkit-font-smoothing: none;
+    font-smooth: never;
+  }
+
+  /* ---------- starfield backdrop (flat, no glow) ---------- */
+  .sky {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(circle at 18% 30%, #161b2b 0, transparent 40%),
+      radial-gradient(circle at 78% 70%, #14182600 0, transparent 45%),
+      var(--backdrop);
+    z-index: 0;
+  }
+  .stars, .stars::after {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background-repeat: repeat;
+  }
+  /* small dim stars */
+  .stars {
+    background-image:
+      radial-gradient(1px 1px at 40px 60px,  #5b6478, transparent),
+      radial-gradient(1px 1px at 120px 180px,#3d4658, transparent),
+      radial-gradient(1px 1px at 220px 90px, #4a5670, transparent),
+      radial-gradient(1px 1px at 300px 260px,#39435c, transparent),
+      radial-gradient(2px 2px at 500px 140px,#525e7a, transparent),
+      radial-gradient(1px 1px at 640px 320px,#3d465e, transparent),
+      radial-gradient(1px 1px at 720px 40px, #59647f, transparent),
+      radial-gradient(1px 1px at 80px 360px, #424c66, transparent);
+    background-size: 800px 420px;
+    opacity: .9;
+  }
+  /* a few brighter (still muted) stars layered on top */
+  .stars2 {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background-repeat: repeat;
+    background-image:
+      radial-gradient(2px 2px at 170px 220px,#6b7790, transparent),
+      radial-gradient(2px 2px at 420px 380px,#5f6b86, transparent),
+      radial-gradient(2px 2px at 610px 110px,#6a7690, transparent),
+      radial-gradient(1px 1px at 260px 30px, #555f78, transparent);
+    background-size: 700px 460px;
+    opacity: .75;
+  }
+
+  /* ============================================================
+     COMMAND CENTER PANEL — docked right, full height
+     ============================================================ */
+  .cc {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: 440px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-left: 3px solid var(--border);
+    box-shadow: -3px 0 0 0 #0a0d15;   /* flat offset edge, NOT a glow */
+  }
+
+  /* shared scrollbar treatment (flat) */
+  .cc ::-webkit-scrollbar { width: 10px; }
+  .cc ::-webkit-scrollbar-track { background: var(--sunken); }
+  .cc ::-webkit-scrollbar-thumb { background: #313d56; border: 2px solid var(--sunken); }
+
+  /* ---------- HEADER ---------- */
+  .cc-head {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 14px;
+    padding: 16px 16px 14px;
+    background: var(--panel-2);
+    border-bottom: 3px solid var(--border);
+  }
+  .avatar {
+    width: 64px; height: 64px;
+    flex: 0 0 64px;
+    background:
+      repeating-linear-gradient(45deg, #3a4660 0 6px, #46557b 6px 12px);
+    border: 2px solid var(--border);
+    position: relative;
+    image-rendering: pixelated;
+  }
+  .avatar::after {
+    content: "";
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 26px; height: 26px;
+    transform: translate(-50%,-50%);
+    background: var(--slate);
+    border: 2px solid #2a3450;
+  }
+  .id-block { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .id-name {
+    font-family: var(--label);
+    font-size: 14px;
+    color: var(--ink);
+    letter-spacing: 1px;
+    line-height: 1.3;
+  }
+  .id-status {
+    margin-top: 9px;
+    font-size: 19px;
+    color: var(--ink-dim);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    line-height: 1;
+  }
+  .dot {
+    width: 9px; height: 9px;
+    background: var(--sage);
+    border: 1px solid #5d7c52;
+    display: inline-block;
+  }
+  .id-tiles {
+    margin-top: 6px;
+    font-size: 19px;
+    color: var(--clay);
+    line-height: 1;
+  }
+  .id-tiles b { color: var(--ink); font-weight: 400; }
+
+  /* ---------- RESOURCE READOUT ---------- */
+  .res {
+    flex: 0 0 auto;
+    padding: 14px 16px 16px;
+    background: var(--panel);
+    border-bottom: 3px solid var(--border);
+  }
+  .res-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 14px;
+  }
+  .res-cell { min-width: 0; }
+  .res-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 5px;
+  }
+  .res-label {
+    font-family: var(--label);
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--ink-dim);
+  }
+  .res-val {
+    font-size: 22px;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .bar {
+    height: 12px;
+    background: var(--sunken);
+    border: 2px solid var(--border-lo);
+    position: relative;
+    overflow: hidden;
+  }
+  .bar > i {
+    display: block;
+    height: 100%;
+    /* color set per-resource inline */
+    transition: width .2s linear;
+  }
+  .res-cell[data-low] .res-val { color: var(--rust); }
+  .res-warn {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    font-size: 17px;
+    color: var(--rust);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .res-warn span {
+    border: 2px solid var(--rust);
+    padding: 1px 5px 2px;
+    font-family: var(--label);
+    font-size: 7px;
+    letter-spacing: 1px;
+    color: var(--rust);
+  }
+
+  /* ---------- TABS ---------- */
+  .tabs {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px 0;
+    background: var(--panel);
+  }
+  .tab {
+    appearance: none;
+    flex: 1;
+    font-family: var(--label);
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--ink-dim);
+    background: var(--panel-2);
+    border: 2px solid var(--border);
+    border-bottom: none;
+    padding: 11px 4px 12px;
+    cursor: pointer;
+    position: relative;
+    top: 0;
+    image-rendering: pixelated;
+  }
+  .tab:hover { color: var(--ink); background: #283450; }
+  .tab.active {
+    color: var(--backdrop);
+    background: var(--clay);
+    border-color: var(--clay);
+  }
+
+  .tab-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    background: var(--panel);
+    border-top: 3px solid var(--border);
+    padding: 14px 16px 18px;
+  }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---------- COMMS ---------- */
+  .chat { display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 84%; }
+  .msg .who {
+    font-family: var(--label);
+    font-size: 7px;
+    letter-spacing: 1px;
+    color: var(--ink-dim);
+    margin-bottom: 4px;
+  }
+  .msg .bub {
+    font-size: 19px;
+    line-height: 1.25;
+    padding: 8px 11px;
+    border: 2px solid var(--border);
+    color: var(--ink);
+  }
+  .msg.them .bub { background: var(--panel-2); }
+  .msg.you { align-self: flex-end; text-align: right; }
+  .msg.you .who { color: var(--teal); }
+  .msg.you .bub {
+    background: #233a37;
+    border-color: #345650;
+    text-align: left;
+  }
+  .composer {
+    margin-top: 16px;
+    display: flex;
+    gap: 8px;
+  }
+  .composer input {
+    flex: 1;
+    font-family: var(--body);
+    font-size: 19px;
+    color: var(--ink);
+    background: var(--sunken);
+    border: 2px solid var(--border);
+    padding: 9px 10px;
+    outline: none;
+  }
+  .composer input:focus { border-color: var(--slate); }
+  .composer input::placeholder { color: #525e78; }
+
+  /* chunky flat pixel button — solid offset shadow, NO glow */
+  .btn {
+    font-family: var(--label);
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--backdrop);
+    background: var(--teal);
+    border: 2px solid #3f7a73;
+    padding: 0 14px;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 0 #11211f;   /* hard offset, flat */
+    transition: transform .04s linear, box-shadow .04s linear;
+  }
+  .btn:active {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 0 #11211f;
+  }
+
+  /* ---------- INTEL ---------- */
+  .intel-head {
+    font-family: var(--label);
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--ink-dim);
+    margin: 2px 0 12px;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background: var(--panel-2);
+    border: 2px solid var(--border);
+    margin-bottom: 8px;
+  }
+  .stat-row .tag {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 20px;
+    color: var(--ink-dim);
+  }
+  .stat-row .swatch {
+    width: 12px; height: 12px;
+    border: 1px solid #00000055;
+    display: inline-block;
+  }
+  .stat-row .num {
+    font-size: 22px;
+    color: var(--ink);
+  }
+
+  /* ---------- CODEX ---------- */
+  .codex-group {
+    font-family: var(--label);
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--clay);
+    margin: 4px 0 10px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border-lo);
+  }
+  .codex-group.rival { color: var(--slate); margin-top: 22px; }
+  .codex-group small { color: var(--ink-dim); }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .card {
+    background: var(--panel-2);
+    border: 2px solid var(--border);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .card.dormant { opacity: .55; }
+  .sprite {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--sunken);
+    border: 2px solid var(--border-lo);
+    image-rendering: pixelated;
+    object-fit: contain;
+    display: block;
+  }
+  .card .cname {
+    font-size: 20px;
+    color: var(--ink);
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .domain {
+    align-self: flex-start;
+    font-family: var(--label);
+    font-size: 6px;
+    letter-spacing: 1px;
+    padding: 4px 6px 5px;
+    color: var(--backdrop);
+    text-transform: uppercase;
+  }
+  .domain.agriculture { background: var(--sage); }
+  .domain.military    { background: var(--rust); }
+  .domain.industry    { background: var(--clay); }
+  .domain.science     { background: var(--slate); }
+  .domain.unknown     { background: #5b6478; color: var(--ink); }
+  .dormant-tag {
+    font-size: 15px;
+    color: var(--ink-dim);
+    margin-left: 6px;
+  }
+  .empty {
+    font-size: 19px;
+    color: var(--ink-dim);
+    padding: 14px;
+    border: 2px dashed var(--border);
+    text-align: center;
+  }
+
+  .src-note {
+    margin-top: 16px;
+    font-size: 15px;
+    color: #4f5970;
+    text-align: center;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+  <div class="sky"></div>
+  <div class="stars"></div>
+  <div class="stars2"></div>
+
+  <aside class="cc">
+    <!-- HEADER -->
+    <header class="cc-head">
+      <div class="avatar"></div>
+      <div class="id-block">
+        <div class="id-name" id="hName">ALEX</div>
+        <div class="id-status"><span class="dot"></span> online · commander</div>
+        <div class="id-tiles"><b id="hTiles">10</b> tiles held</div>
+      </div>
+    </header>
+
+    <!-- RESOURCE READOUT -->
+    <section class="res">
+      <div class="res-grid" id="resGrid"><!-- filled by JS --></div>
+    </section>
+
+    <!-- TABS -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="comms">COMMS</button>
+      <button class="tab" data-tab="intel">INTEL</button>
+      <button class="tab" data-tab="codex">CODEX</button>
+    </nav>
+
+    <div class="tab-body">
+      <!-- COMMS -->
+      <section class="view active" id="view-comms">
+        <div class="chat">
+          <div class="msg them">
+            <div class="who">ALEX</div>
+            <div class="bub">Commander on deck. Energy reserves are running thin — the eastern grid is offline.</div>
+          </div>
+          <div class="msg you">
+            <div class="who">YOU</div>
+            <div class="bub">Reroute power from the foundry. Keep agriculture alive first.</div>
+          </div>
+          <div class="msg them">
+            <div class="who">ALEX</div>
+            <div class="bub">Understood. Diverting now. Verdant will stay online.</div>
+          </div>
+        </div>
+        <form class="composer" id="composer" autocomplete="off">
+          <input id="msgInput" placeholder="message Alex…" />
+          <button class="btn" type="submit">SEND</button>
+        </form>
+      </section>
+
+      <!-- INTEL -->
+      <section class="view" id="view-intel">
+        <div class="intel-head">// HOLDINGS</div>
+        <div id="intelList"><!-- filled by JS --></div>
+      </section>
+
+      <!-- CODEX -->
+      <section class="view" id="view-codex">
+        <div class="codex-group">YOUR FOUNDRY <small id="foundryCount"></small></div>
+        <div class="grid" id="foundryGrid"></div>
+        <div class="codex-group rival">RIVAL CREATIONS <small id="rivalCount"></small></div>
+        <div class="grid" id="rivalGrid"></div>
+        <div class="src-note" id="srcNote">live data</div>
+      </section>
+    </div>
+  </aside>
+
+<script>
+(() => {
+  // ---- baked-in fallback (mockup must always look complete) ----
+  const FALLBACK_AGENT = {
+    id: 'alex', display_name: 'Alex', territory_count: 10,
+    food: 1025, energy: 53, materials: 420, creation_power: 380
+  };
+  const PLACEHOLDER =
+    'data:image/svg+xml;utf8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" shape-rendering="crispEdges">
+        <rect width="32" height="32" fill="#141a28"/>
+        <rect x="10" y="8" width="12" height="14" fill="#86a878"/>
+        <rect x="12" y="22" width="3" height="6" fill="#5d7c52"/>
+        <rect x="17" y="22" width="3" height="6" fill="#5d7c52"/>
+        <rect x="13" y="11" width="2" height="2" fill="#0d0f18"/>
+        <rect x="17" y="11" width="2" height="2" fill="#0d0f18"/>
+      </svg>`);
+  const FALLBACK_ENTITIES = [
+    { owner_id:'alex',   name:'Verdant', domain:'agriculture', sprite_url:PLACEHOLDER, dormant:0 },
+    { owner_id:'rival1', name:'Bessie',  domain:'agriculture', sprite_url:PLACEHOLDER, dormant:0 },
+    { owner_id:'rival1', name:'Iron Pike', domain:'military', sprite_url:PLACEHOLDER, dormant:1 },
+    { owner_id:'rival2', name:'BigForge', domain:'industry',  sprite_url:PLACEHOLDER, dormant:1 },
+  ];
+
+  // resource definitions: muted palette, distinct per resource
+  const RES = [
+    { key:'food',           label:'FOOD',      color:'var(--sage)',  cap:2500 },
+    { key:'energy',         label:'ENERGY',    color:'var(--clay)',  cap:150  },
+    { key:'materials',      label:'MATERIALS', color:'var(--slate)', cap:6000 },
+    { key:'creation_power', label:'CREATION',  color:'var(--teal)',  cap:2000 },
+  ];
+  const RES_SWATCH = {
+    food:'#86a878', energy:'#c79a6b', materials:'#7d90b8', creation_power:'#5f9e97'
+  };
+  const LOW_THRESHOLD = 0.20; // <20% of cap is "low"
+
+  const $ = (s, r=document) => r.querySelector(s);
+
+  // ---------------- TAB SWITCHING ----------------
+  document.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      $('#view-' + t.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ---------------- COMMS (local echo) ----------------
+  $('#composer').addEventListener('submit', e => {
+    e.preventDefault();
+    const inp = $('#msgInput');
+    const txt = inp.value.trim();
+    if (!txt) return;
+    const m = document.createElement('div');
+    m.className = 'msg you';
+    m.innerHTML = `<div class="who">YOU</div><div class="bub"></div>`;
+    m.querySelector('.bub').textContent = txt;
+    $('.chat').appendChild(m);
+    inp.value = '';
+    $('.tab-body').scrollTop = $('.tab-body').scrollHeight;
+  });
+
+  // ---------------- RENDERERS ----------------
+  function renderHeader(a) {
+    $('#hName').textContent  = (a.display_name || 'ALEX').toUpperCase();
+    $('#hTiles').textContent = a.territory_count ?? 0;
+  }
+
+  function renderResources(a) {
+    const grid = $('#resGrid');
+    grid.innerHTML = '';
+    let lowest = null;
+    RES.forEach(r => {
+      const v = Number(a[r.key] ?? 0);
+      const pct = Math.max(2, Math.min(100, (v / r.cap) * 100));
+      const isLow = (v / r.cap) < LOW_THRESHOLD;
+      if (isLow && (!lowest || (v / r.cap) < (a[lowest.key] / lowest.cap))) lowest = r;
+      const cell = document.createElement('div');
+      cell.className = 'res-cell';
+      if (isLow) cell.setAttribute('data-low', '');
+      cell.innerHTML =
+        `<div class="res-top">
+           <span class="res-label">${r.label}</span>
+           <span class="res-val">${v.toLocaleString()}</span>
+         </div>
+         <div class="bar"><i style="width:${pct}%;background:${isLow ? 'var(--rust)' : r.color}"></i></div>`;
+      grid.appendChild(cell);
+    });
+    if (lowest) {
+      const warn = document.createElement('div');
+      warn.className = 'res-warn';
+      warn.innerHTML = `<span>LOW</span> ${lowest.label.toLowerCase()} reserves critical — stabilize production.`;
+      grid.appendChild(warn);
+    }
+  }
+
+  function renderIntel(a) {
+    const list = $('#intelList');
+    const rows = [
+      { lbl:'Territory', num:(a.territory_count ?? 0) + ' tiles', sw:'#c79a6b' },
+      { lbl:'Food',      num:Number(a.food ?? 0).toLocaleString(),           sw:RES_SWATCH.food },
+      { lbl:'Energy',    num:Number(a.energy ?? 0).toLocaleString(),         sw:RES_SWATCH.energy },
+      { lbl:'Materials', num:Number(a.materials ?? 0).toLocaleString(),      sw:RES_SWATCH.materials },
+      { lbl:'Creation',  num:Number(a.creation_power ?? 0).toLocaleString(), sw:RES_SWATCH.creation_power },
+    ];
+    list.innerHTML = rows.map(r =>
+      `<div class="stat-row">
+         <span class="tag"><i class="swatch" style="background:${r.sw}"></i>${r.lbl}</span>
+         <span class="num">${r.num}</span>
+       </div>`).join('');
+  }
+
+  function card(e) {
+    const dom = (e.domain || 'unknown').toLowerCase();
+    const known = ['agriculture','military','industry','science'].includes(dom);
+    const cls = known ? dom : 'unknown';
+    const c = document.createElement('div');
+    c.className = 'card' + (e.dormant ? ' dormant' : '');
+    const img = document.createElement('img');
+    img.className = 'sprite';
+    img.alt = e.name || 'creature';
+    img.src = e.sprite_url || PLACEHOLDER;
+    img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; };
+    c.appendChild(img);
+    const name = document.createElement('div');
+    name.className = 'cname';
+    name.textContent = e.name || 'Unnamed';
+    if (e.dormant) {
+      const d = document.createElement('span');
+      d.className = 'dormant-tag';
+      d.textContent = '· dormant';
+      name.appendChild(d);
+    }
+    c.appendChild(name);
+    const tag = document.createElement('span');
+    tag.className = 'domain ' + cls;
+    tag.textContent = e.domain || 'unknown';
+    c.appendChild(tag);
+    return c;
+  }
+
+  function renderCodex(entities) {
+    const mine   = entities.filter(e => e.owner_id === 'alex');
+    const rivals = entities.filter(e => e.owner_id !== 'alex');
+    const fg = $('#foundryGrid'), rg = $('#rivalGrid');
+    fg.innerHTML = ''; rg.innerHTML = '';
+    $('#foundryCount').textContent = `(owner: alex · ${mine.length})`;
+    $('#rivalCount').textContent   = `(others · ${rivals.length})`;
+    if (mine.length) mine.forEach(e => fg.appendChild(card(e)));
+    else fg.innerHTML = '<div class="empty" style="grid-column:1/-1">No creations yet. Build in the Foundry.</div>';
+    if (rivals.length) rivals.forEach(e => rg.appendChild(card(e)));
+    else rg.innerHTML = '<div class="empty" style="grid-column:1/-1">No rival creations sighted.</div>';
+  }
+
+  // ---------------- LIVE FETCH w/ fallback ----------------
+  async function load() {
+    let agent = FALLBACK_AGENT, entities = FALLBACK_ENTITIES, live = true;
+    try {
+      const [aRes, eRes] = await Promise.all([
+        fetch('/api/map/agents'),
+        fetch('/api/map/entities'),
+      ]);
+      if (!aRes.ok || !eRes.ok) throw new Error('bad status');
+      const agents   = await aRes.json();
+      const ents     = await eRes.json();
+      const found    = Array.isArray(agents) ? agents.find(x => x.id === 'alex') : null;
+      if (found) agent = found;
+      if (Array.isArray(ents) && ents.length) entities = ents;
+    } catch (err) {
+      live = false;
+    }
+    renderHeader(agent);
+    renderResources(agent);
+    renderIntel(agent);
+    renderCodex(entities);
+    $('#srcNote').textContent = live ? '// live feed · /api/map' : '// offline · baked sample data';
+    if (!live) $('#srcNote').style.color = 'var(--rust)';
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

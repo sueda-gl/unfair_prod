@@ -69,7 +69,8 @@ function pickTileNearAgent(targetOwnerId) {
 export function initAgentSprites() {
     sprites.length = 0;
 
-    const ownerIds = [...new Set(state.mapData.filter(t => t.owner_id).map(t => t.owner_id))];
+    const ownerIds = [...new Set(state.mapData.filter(t => t.owner_id).map(t => t.owner_id))]
+        .filter(id => id !== 'aurelia'); // decorative colony — no roaming avatar over its structures
 
     ownerIds.forEach((ownerId, idx) => {
         const startTile = pickRandomTile(ownerId);

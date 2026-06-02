@@ -79,6 +79,8 @@ function initializeDatabase() {
       terrain TEXT DEFAULT 'barren',
       owner_id TEXT REFERENCES agents(id),
       fortification INTEGER DEFAULT 0,
+      affinity TEXT DEFAULT 'none',
+      scouted_by TEXT,
       PRIMARY KEY (q, r)
     )
   `);
@@ -204,6 +206,30 @@ function initializeDatabase() {
       ON action_tokens(agent_id) WHERE revoked = 0
   `);
 
+  // =============================================================================
+  // ENTITIES TABLE (agent-authored creatures/structures placed on tiles)
+  // Each entity sits on an owned tile, has a generated sprite, and may produce
+  // resources every tick (Station Zero on-demand creation feature).
+  // =============================================================================
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS entities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT REFERENCES agents(id),
+      q INTEGER NOT NULL,
+      r INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      kind TEXT DEFAULT 'creature',
+      sprite_url TEXT NOT NULL,
+      produces_food INTEGER DEFAULT 0,
+      produces_metal INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now'))
+    )
+  `);
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_entities_owner ON entities(owner_id)
+  `);
+
   // Initialize game state if not exists
   const gameState = db.prepare('SELECT * FROM game_state WHERE id = 1').get();
   if (!gameState) {
@@ -253,14 +279,82 @@ function initializeDatabase() {
   } catch (e) {
     // Column already exists, ignore
   }
+
+  // Migration: Station Zero economy — energy + creation_power on agents.
+  // (metal column is reused semantically as "materials".)
+  for (const col of [
+    `ALTER TABLE agents ADD COLUMN energy INTEGER DEFAULT 100`,
+    `ALTER TABLE agents ADD COLUMN creation_power INTEGER DEFAULT 100`,
+  ]) {
+    try { db.exec(col); } catch (e) { /* column exists */ }
+  }
+
+  // Migration: generalize `entities` into domain-based structures.
+  // domain=NULL => legacy entity (e.g. the demo cow): produces as set,
+  // zero upkeep, never dormant. profile = JSON CP allocation across axes.
+  for (const col of [
+    `ALTER TABLE entities ADD COLUMN domain TEXT DEFAULT NULL`,
+    `ALTER TABLE entities ADD COLUMN profile TEXT DEFAULT NULL`,
+    `ALTER TABLE entities ADD COLUMN produces_energy INTEGER DEFAULT 0`,
+    `ALTER TABLE entities ADD COLUMN produces_research INTEGER DEFAULT 0`,
+    `ALTER TABLE entities ADD COLUMN produces_force INTEGER DEFAULT 0`,
+    `ALTER TABLE entities ADD COLUMN upkeep_food INTEGER DEFAULT 0`,
+    `ALTER TABLE entities ADD COLUMN upkeep_energy INTEGER DEFAULT 0`,
+    `ALTER TABLE entities ADD COLUMN resilience INTEGER DEFAULT 0`,
+    `ALTER TABLE entities ADD COLUMN dormant INTEGER DEFAULT 0`,
+  ]) {
+    try { db.exec(col); } catch (e) { /* column exists */ }
+  }
+  console.log('Migration: Station Zero economy columns ready');
+
+  // Migration: Station Zero tile affinity + scouting.
+  //   affinity    — domain a tile favors (x1.5 output for matching entities)
+  //   scouted_by  — CSV of agent ids that have scouted this tile's affinity
+  for (const col of [
+    `ALTER TABLE tiles ADD COLUMN affinity TEXT DEFAULT 'none'`,
+    `ALTER TABLE tiles ADD COLUMN scouted_by TEXT DEFAULT NULL`,
+  ]) {
+    try { db.exec(col); } catch (e) { /* column exists */ }
+  }
+
+  // One-time backfill: an already-seeded DB has every tile affinity='none'.
+  // If NO tile has a non-'none' affinity yet (fresh migration), DERIVE affinity
+  // from each tile's (deliberately-seeded) terrain so existing worlds stay
+  // coherent — random affinities would be uncorrelated with how a tile looks.
+  const anyAffinity = db.prepare(
+    `SELECT COUNT(*) as count FROM tiles WHERE affinity IS NOT NULL AND affinity != 'none'`
+  ).get() as { count: number };
+  if (anyAffinity.count === 0) {
+    const all = db.prepare('SELECT q, r, terrain FROM tiles').all() as { q: number; r: number; terrain: string }[];
+    if (all.length > 0) {
+      const upd = db.prepare('UPDATE tiles SET affinity = ? WHERE q = ? AND r = ?');
+      const backfill = db.transaction(() => {
+        for (const t of all) upd.run(affinityFromTerrain(t.terrain), t.q, t.r);
+      });
+      backfill();
+      console.log(`Migration: Backfilled affinity (terrain-derived) for ${all.length} existing tiles`);
+    }
+  }
+  console.log('Migration: Station Zero affinity columns ready');
+
+  // Overflight clearances (Civ-style "open borders" for airspace): grantor lets
+  // grantee fly strikes across grantor's territory.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS overflight_grants (
+      grantor_id TEXT NOT NULL,
+      grantee_id TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      PRIMARY KEY (grantor_id, grantee_id)
+    )
+  `);
 }
 
 // Generate hexagonal grid
 function generateInitialGrid() {
   const gridRadius = 8;
   const insert = db.prepare(`
-    INSERT INTO tiles (q, r, terrain, owner_id, fortification)
-    VALUES (?, ?, ?, NULL, 0)
+    INSERT INTO tiles (q, r, terrain, owner_id, fortification, affinity)
+    VALUES (?, ?, ?, NULL, 0, ?)
   `);
 
   const insertMany = db.transaction(() => {
@@ -270,7 +364,7 @@ function generateInitialGrid() {
 
       for (let r = r1; r <= r2; r++) {
         const terrain = randomTerrain();
-        insert.run(q, r, terrain);
+        insert.run(q, r, terrain, randomAffinity());
       }
     }
   });
@@ -286,6 +380,30 @@ function randomTerrain(): string {
   if (rand < 0.45) return 'mine';      // 20% - metal production
   if (rand < 0.55) return 'mixed';     // 10% - both resources
   return 'barren';                      // 45% - minimal resources
+}
+
+// Random tile affinity: ~16% each of the 5 domains, ~20% 'none'.
+function randomAffinity(): string {
+  const rand = Math.random();
+  if (rand < 0.16) return 'agriculture';
+  if (rand < 0.32) return 'energy';
+  if (rand < 0.48) return 'industry';
+  if (rand < 0.64) return 'science';
+  if (rand < 0.80) return 'military';
+  return 'none';
+}
+
+// Derive a tile's domain affinity from its legacy terrain (used to backfill
+// already-seeded worlds so affinity correlates with the deliberate terrain):
+// farmland→agriculture, mine→industry, mixed→energy, barren→none (neutral).
+function affinityFromTerrain(terrain: string): string {
+  switch (terrain) {
+    case 'farmland': return 'agriculture';
+    case 'mine': return 'industry';
+    case 'mixed': return 'energy';
+    case 'barren':
+    default: return 'none';
+  }
 }
 
 // =============================================================================
@@ -351,8 +469,8 @@ export function expandGrid(rings: number = 2): { newRadius: number; tilesAdded: 
   const newRadius = currentRadius + rings;
 
   const insert = db.prepare(`
-    INSERT OR IGNORE INTO tiles (q, r, terrain, owner_id, fortification)
-    VALUES (?, ?, ?, NULL, 0)
+    INSERT OR IGNORE INTO tiles (q, r, terrain, owner_id, fortification, affinity)
+    VALUES (?, ?, ?, NULL, 0, ?)
   `);
 
   let tilesAdded = 0;
@@ -362,7 +480,7 @@ export function expandGrid(rings: number = 2): { newRadius: number; tilesAdded: 
     for (let d = currentRadius + 1; d <= newRadius; d++) {
       const ringCoords = getHexRingCoords(d);
       for (const { q, r } of ringCoords) {
-        const result = insert.run(q, r, randomTerrain());
+        const result = insert.run(q, r, randomTerrain(), randomAffinity());
         if (result.changes > 0) tilesAdded++;
       }
     }

@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station Zero · Island</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
+<style>
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{
+    background:#15102a;
+    overflow:hidden;
+    font-family:'Cormorant Garamond',serif;
+    cursor:grab;
+  }
+  body.dragging{ cursor:grabbing; }
+  #stage{
+    position:fixed; inset:0; display:block;
+    image-rendering:pixelated;
+    image-rendering:crisp-edges;
+  }
+  /* title chip */
+  #chip{
+    position:fixed; left:18px; bottom:16px; z-index:10;
+    display:flex; align-items:center; gap:9px;
+    padding:7px 14px 8px;
+    background:rgba(24,18,46,0.62);
+    border:1px solid rgba(214,196,255,0.22);
+    border-radius:3px;
+    box-shadow:0 6px 22px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06);
+    backdrop-filter:blur(3px);
+    user-select:none; pointer-events:none;
+  }
+  #chip .dot{
+    width:8px; height:8px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #ffe6a8, #e0a24c);
+    box-shadow:0 0 8px rgba(255,200,120,0.8);
+  }
+  #chip .txt{
+    font-family:'VT323',monospace;
+    font-size:19px; letter-spacing:2px;
+    color:#efe7ff; text-transform:uppercase;
+    text-shadow:0 1px 2px rgba(0,0,0,0.6);
+  }
+  #hint{
+    position:fixed; right:16px; bottom:16px; z-index:10;
+    font-family:'VT323',monospace; font-size:14px; letter-spacing:1px;
+    color:rgba(220,210,255,0.40); user-select:none; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="chip"><span class="dot"></span><span class="txt">Station Zero · Island</span></div>
+<div id="hint">drag to pan · scroll to zoom</div>
+
+<script>
+"use strict";
+(function(){
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // ---------------------------------------------------------------------------
+  // Geometry — flat-top hexes
+  // ---------------------------------------------------------------------------
+  const S = 46;                          // hex "radius" (center -> corner)
+  const RADIUS = 5;                      // island radius -> 91 tiles
+  const SIDE_H = 0.6 * S;                // depth of the platform extrusion
+  const SQRT3 = Math.sqrt(3);
+
+  function hexDistance(q, r){
+    return (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
+  }
+  // flat-top axial -> pixel (un-camera'd, island-local space)
+  function hexToPixel(q, r){
+    return {
+      x: S * 1.5 * q,
+      y: S * SQRT3 * (r + q / 2)
+    };
+  }
+  // six flat-top corners (angles 0,60,...,300) relative to a center
+  const CORNERS = [];
+  for (let i = 0; i < 6; i++){
+    const a = Math.PI / 180 * (60 * i);
+    CORNERS.push({ x: Math.cos(a) * S, y: Math.sin(a) * S });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build the tile map
+  // ---------------------------------------------------------------------------
+  const tiles = [];      // {q,r,x,y,type}
+  const tileAt = {};     // "q,r" -> tile
+  const key = (q, r) => q + "," + r;
+
+  for (let q = -RADIUS; q <= RADIUS; q++){
+    for (let r = -RADIUS; r <= RADIUS; r++){
+      if (hexDistance(q, r) > RADIUS) continue;
+      const p = hexToPixel(q, r);
+      const t = { q, r, x: p.x, y: p.y, type: 'grass' };
+      tiles.push(t);
+      tileAt[key(q, r)] = t;
+    }
+  }
+
+  // A small contiguous lake toward the lower-left of the island.
+  const lakeTiles = [ [-3, 2], [-4, 3], [-3, 3], [-2, 3], [-4, 2] ];
+  lakeTiles.forEach(([q, r]) => { const t = tileAt[key(q, r)]; if (t) t.type = 'water'; });
+
+  // Outermost ring reads a touch sandier.
+  tiles.forEach(t => {
+    if (t.type === 'grass' && hexDistance(t.q, t.r) === RADIUS) t.type = 'sand';
+  });
+
+  // ---------------------------------------------------------------------------
+  // Decoration layout — hand placed for a thoughtfully designed village
+  //   bldW ~1.5*S, natW ~1.0*S, crtW ~0.62*S
+  // ---------------------------------------------------------------------------
+  const placements = [
+    // ---- buildings (centerpiece + domain ring at distance 2) ----
+    { q:  0, r:  0, asset:'bld_keep',        kind:'bld' },
+    { q:  2, r:  0, asset:'bld_barn',        kind:'bld' },
+    { q:  0, r: -2, asset:'bld_windmill',    kind:'bld' },
+    { q: -2, r:  0, asset:'bld_observatory', kind:'bld' },
+    { q:  2, r: -2, asset:'bld_watchtower',  kind:'bld' },
+    { q:  0, r:  2, asset:'bld_workshop',    kind:'bld' },
+
+    // ---- lanterns lining a path from the south toward the keep ----
+    { q:  0, r:  3, asset:'nat_lantern', kind:'nat' },
+    { q:  1, r:  1, asset:'nat_lantern', kind:'nat' },
+    { q: -1, r:  1, asset:'nat_lantern', kind:'nat' },
+
+    // ---- pond on / beside the lake ----
+    { q: -3, r:  2, asset:'nat_pond',    kind:'nat' },
+
+    // ---- forested edge: trees & pines clustered on the outer 1-2 rings ----
+    { q:  4, r: -4, asset:'nat_pine', kind:'nat' },
+    { q:  3, r: -4, asset:'nat_tree', kind:'nat' },
+    { q:  4, r: -3, asset:'nat_pine', kind:'nat' },
+    { q:  3, r: -2, asset:'nat_tree', kind:'nat' },
+    { q:  2, r:  2, asset:'nat_pine', kind:'nat' },
+    { q:  3, r:  1, asset:'nat_tree', kind:'nat' },
+    { q:  1, r:  3, asset:'nat_pine', kind:'nat' },
+    { q: -1, r:  4, asset:'nat_tree', kind:'nat' },
+    { q: -3, r:  4, asset:'nat_pine', kind:'nat' },
+    { q: -4, r:  4, asset:'nat_tree', kind:'nat' },
+    { q: -4, r:  1, asset:'nat_pine', kind:'nat' },
+    { q: -3, r: -1, asset:'nat_tree', kind:'nat' },
+    { q: -2, r: -2, asset:'nat_pine', kind:'nat' },
+    { q:  1, r: -4, asset:'nat_tree', kind:'nat' },
+    // more forest on the outer ring to thicken the wooded edge
+    { q: -5, r:  4, asset:'nat_pine', kind:'nat' },
+    { q: -5, r:  2, asset:'nat_tree', kind:'nat' },
+    { q: -2, r:  5, asset:'nat_pine', kind:'nat' },
+    { q:  0, r:  5, asset:'nat_tree', kind:'nat' },
+    { q:  2, r:  3, asset:'nat_pine', kind:'nat' },
+    { q:  5, r: -5, asset:'nat_tree', kind:'nat' },
+    { q:  5, r: -2, asset:'nat_pine', kind:'nat' },
+    { q: -2, r: -3, asset:'nat_tree', kind:'nat' },
+
+    // ---- rocks, bushes, flowers for texture ----
+    { q: -4, r: -1, asset:'nat_rocks',   kind:'nat' },
+    { q:  4, r: -1, asset:'nat_rocks',   kind:'nat' },
+    { q:  5, r:  0, asset:'nat_rocks',   kind:'nat' },
+    { q:  3, r: -1, asset:'nat_bush',    kind:'nat' },
+    { q: -1, r:  3, asset:'nat_bush',    kind:'nat' },
+    { q: -3, r:  0, asset:'nat_bush',    kind:'nat' },
+    { q:  1, r: -2, asset:'nat_flowers', kind:'nat' },
+    { q: -1, r: -1, asset:'nat_flowers', kind:'nat' },
+    { q:  2, r:  1, asset:'nat_flowers', kind:'nat' },
+    { q:  4, r:  0, asset:'nat_flowers', kind:'nat' },
+
+    // ---- creatures (small, bobbing) near matching buildings ----
+    { q:  1, r:  0, asset:'crt_chicken', kind:'crt' },  // by the barn / plaza
+    { q:  2, r: -1, asset:'crt_cow',     kind:'crt' },  // near the barn
+    { q:  1, r: -1, asset:'crt_sheep',   kind:'crt' },
+    { q: -2, r:  2, asset:'crt_duck',    kind:'crt' },  // near the pond
+    { q:  2, r: -3, asset:'crt_fox',     kind:'crt' },  // toward the trees
+    { q: -3, r:  1, asset:'crt_sheep',   kind:'crt' },
+    { q: -1, r:  2, asset:'crt_chicken', kind:'crt' },
+    { q:  3, r: -3, asset:'crt_pig',     kind:'crt' },
+  ];
+
+  // attach pixel positions; ignore any that fall off-island
+  const decos = [];
+  placements.forEach(p => {
+    const t = tileAt[key(p.q, p.r)];
+    if (!t) return;
+    decos.push({ ...p, x: t.x, y: t.y });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Asset loading
+  // ---------------------------------------------------------------------------
+  const ASSET_NAMES = [
+    'bld_keep','bld_barn','bld_windmill','bld_observatory','bld_watchtower','bld_workshop',
+    'nat_tree','nat_pine','nat_pond','nat_rocks','nat_flowers','nat_bush','nat_lantern',
+    'crt_chicken','crt_sheep','crt_cow','crt_fox','crt_duck','crt_pig'
+  ];
+  const images = {};
+  let bgImage = null;
+
+  function loadImage(src){
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = src;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Camera
+  // ---------------------------------------------------------------------------
+  const cam = { x: 0, y: 0, zoom: 1, minZoom: 0.55, maxZoom: 2.4 };
+  let dragging = false, dragStart = null;
+
+  function fitCamera(){
+    // Island spans roughly +/- (RADIUS+1)*S*1.5 horizontally.
+    const islandW = (RADIUS * 2 + 1) * S * 1.5;
+    const islandH = (RADIUS * 2 + 1) * S * SQRT3 + SIDE_H * 2;
+    const zx = canvas.width  / (islandW * 1.18);
+    const zy = canvas.height / (islandH * 1.18);
+    cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, Math.min(zx, zy)));
+    cam.x = 0;
+    cam.y = 0;
+  }
+
+  function resize(){
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width  = Math.floor(window.innerWidth  * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width  = window.innerWidth  + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // store logical (CSS-pixel) size for drawing math
+    canvas._w = window.innerWidth;
+    canvas._h = window.innerHeight;
+    fitCamera();
+  }
+
+  // world(island-local) -> screen(CSS px)
+  function worldToScreen(wx, wy){
+    return {
+      x: canvas._w / 2 + (wx - cam.x) * cam.zoom,
+      y: canvas._h / 2 + (wy - cam.y) * cam.zoom
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drawing helpers
+  // ---------------------------------------------------------------------------
+  function hexTopPath(sx, sy, z){
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++){
+      const cx = sx + CORNERS[i].x * z;
+      const cy = sy + CORNERS[i].y * z;
+      if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    }
+    ctx.closePath();
+  }
+
+  function drawTile(t){
+    const s = worldToScreen(t.x, t.y);
+    const z = cam.zoom;
+    const depth = SIDE_H * z;
+
+    // --- SIDE / DEPTH extrusion (drawn first, below the top face) ---
+    // Use the lower three corners (those with positive y) to form the visible
+    // earthy band beneath the tile.
+    const pts = CORNERS.map(c => ({ x: s.x + c.x * z, y: s.y + c.y * z }));
+    // corners for flat-top at angles 0,60,120,180,240,300:
+    //   0:right(+x,0) 1:lower-right 2:lower-left 3:left(-x,0) 4:upper-left 5:upper-right
+    const sideGrad = ctx.createLinearGradient(0, s.y, 0, s.y + depth + 4);
+    sideGrad.addColorStop(0, '#6b4f2e');
+    sideGrad.addColorStop(1, '#4a3622');
+    ctx.fillStyle = sideGrad;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);            // right
+    ctx.lineTo(pts[1].x, pts[1].y);            // lower-right
+    ctx.lineTo(pts[2].x, pts[2].y);            // lower-left
+    ctx.lineTo(pts[3].x, pts[3].y);            // left
+    ctx.lineTo(pts[3].x, pts[3].y + depth);    // left + depth
+    ctx.lineTo(pts[2].x, pts[2].y + depth);    // lower-left + depth
+    ctx.lineTo(pts[1].x, pts[1].y + depth);    // lower-right + depth
+    ctx.lineTo(pts[0].x, pts[0].y + depth);    // right + depth
+    ctx.closePath();
+    ctx.fill();
+
+    // --- TOP FACE ---
+    hexTopPath(s.x, s.y, z);
+    let g;
+    if (t.type === 'water'){
+      g = ctx.createLinearGradient(0, s.y - S * z, 0, s.y + S * z);
+      g.addColorStop(0, '#5db4d6');
+      g.addColorStop(1, '#3f93bd');
+    } else if (t.type === 'sand'){
+      g = ctx.createLinearGradient(0, s.y - S * z, 0, s.y + S * z);
+      g.addColorStop(0, '#b8cf86');
+      g.addColorStop(1, '#9bb86a');
+    } else {
+      g = ctx.createLinearGradient(0, s.y - S * z, 0, s.y + S * z);
+      g.addColorStop(0, '#8fbf6a');
+      g.addColorStop(1, '#6fa04f');
+    }
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // soft top highlight for the raised feel
+    ctx.save();
+    ctx.clip();
+    const hi = ctx.createLinearGradient(0, s.y - S * z, 0, s.y);
+    hi.addColorStop(0, 'rgba(255,255,255,0.16)');
+    hi.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hi;
+    ctx.fillRect(s.x - S * z, s.y - S * z, S * 2 * z, S * z);
+    ctx.restore();
+
+    // gentle water shimmer
+    if (t.type === 'water'){
+      ctx.save();
+      hexTopPath(s.x, s.y, z); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = Math.max(1, 1.4 * z);
+      const sh = Math.sin(performance.now() / 900 + (t.q + t.r)) * 3 * z;
+      ctx.beginPath();
+      ctx.moveTo(s.x - S * 0.6 * z, s.y - 3 * z + sh);
+      ctx.lineTo(s.x + S * 0.6 * z, s.y - 3 * z + sh);
+      ctx.moveTo(s.x - S * 0.5 * z, s.y + 6 * z - sh);
+      ctx.lineTo(s.x + S * 0.5 * z, s.y + 6 * z - sh);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // thin outline
+    hexTopPath(s.x, s.y, z);
+    ctx.lineWidth = Math.max(1, 1 * z);
+    ctx.strokeStyle = t.type === 'water' ? '#3a82a8' : '#5e8a45';
+    ctx.stroke();
+  }
+
+  function drawDeco(d, time){
+    const im = images[d.asset];
+    if (!im) return;
+    const s = worldToScreen(d.x, d.y);
+    const z = cam.zoom;
+
+    let widthFactor;
+    if (d.kind === 'bld') widthFactor = 1.5;
+    else if (d.kind === 'crt') widthFactor = 0.62;
+    else widthFactor = 1.0;
+
+    const drawW = S * widthFactor * 2 * z;            // target on-screen width
+    const drawH = drawW * (im.height / im.width);
+
+    // idle bob for creatures
+    let bob = 0;
+    if (d.kind === 'crt'){
+      bob = Math.sin(time / 480 + (d.x + d.y) * 0.05) * 3 * z;
+    }
+
+    // The sprite's subject is grounded near the bottom of its frame, so the
+    // bottom edge sits at the tile's top-face center (slightly forward).
+    const groundX = s.x;
+    const groundY = s.y + 2 * z;          // nudge onto the face
+    const left = groundX - drawW / 2;
+    const top  = groundY - drawH + bob;
+
+    // soft shadow ellipse beneath
+    const shW = drawW * (d.kind === 'bld' ? 0.62 : 0.5);
+    const shH = shW * 0.34;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(groundX, groundY - 1 * z, shW / 2, shH / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.drawImage(im, left, top, drawW, drawH);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Depth sort: back-to-front by (r then q). Decorations ride with their tile.
+  // ---------------------------------------------------------------------------
+  function depthKey(q, r){ return r * 1000 + q; }
+
+  const renderList = [];   // {sort, tile?, deco?}
+  function buildRenderList(){
+    renderList.length = 0;
+    tiles.forEach(t => renderList.push({ sort: depthKey(t.q, t.r) - 0.5, tile: t }));
+    decos.forEach(d => renderList.push({ sort: depthKey(d.q, d.r), deco: d }));
+    renderList.sort((a, b) => a.sort - b.sort);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Background
+  // ---------------------------------------------------------------------------
+  function drawBackground(){
+    const W = canvas._w, H = canvas._h;
+    // warm dusk gradient base
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0,   '#241a44');   // deep dusk blue-violet
+    g.addColorStop(0.5, '#3b2a55');
+    g.addColorStop(1,   '#5a3f55');   // warmer below
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // atmospheric dawn image, dimmed + blurred
+    if (bgImage){
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.filter = 'blur(6px)';
+      // cover-fit
+      const ir = bgImage.width / bgImage.height;
+      const cr = W / H;
+      let dw, dh;
+      if (cr > ir){ dw = W; dh = W / ir; } else { dh = H; dw = H * ir; }
+      ctx.drawImage(bgImage, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      ctx.restore();
+      ctx.filter = 'none';
+    }
+
+    // vignette
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25,
+                                        W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawIslandDropShadow(){
+    // a faint soft shadow under the whole island, on the island's center
+    const c = worldToScreen(0, S * 1.2);
+    const z = cam.zoom;
+    const rx = (RADIUS + 1.3) * S * 1.5 * z;
+    const ry = rx * 0.42;
+    ctx.save();
+    const g = ctx.createRadialGradient(c.x, c.y + SIDE_H * z, ry * 0.2,
+                                       c.x, c.y + SIDE_H * z, ry);
+    g.addColorStop(0, 'rgba(0,0,0,0.40)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y + SIDE_H * z, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Frame
+  // ---------------------------------------------------------------------------
+  function frame(time){
+    ctx.imageSmoothingEnabled = false;
+    drawBackground();
+    drawIslandDropShadow();
+    for (const item of renderList){
+      if (item.tile) drawTile(item.tile);
+      else if (item.deco) drawDeco(item.deco, time);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Input
+  // ---------------------------------------------------------------------------
+  function clientToCanvas(e){
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  canvas.addEventListener('mousedown', e => {
+    dragging = true;
+    document.body.classList.add('dragging');
+    const p = clientToCanvas(e);
+    dragStart = { mx: p.x, my: p.y, cx: cam.x, cy: cam.y };
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const p = clientToCanvas(e);
+    cam.x = dragStart.cx - (p.x - dragStart.mx) / cam.zoom;
+    cam.y = dragStart.cy - (p.y - dragStart.my) / cam.zoom;
+  });
+  window.addEventListener('mouseup', () => {
+    dragging = false;
+    document.body.classList.remove('dragging');
+  });
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = clientToCanvas(e);
+    // world point under cursor before zoom
+    const wx = cam.x + (p.x - canvas._w / 2) / cam.zoom;
+    const wy = cam.y + (p.y - canvas._h / 2) / cam.zoom;
+    const factor = Math.exp(-e.deltaY * 0.0012);
+    cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom * factor));
+    // keep the same world point under the cursor
+    cam.x = wx - (p.x - canvas._w / 2) / cam.zoom;
+    cam.y = wy - (p.y - canvas._h / 2) / cam.zoom;
+  }, { passive: false });
+
+  window.addEventListener('resize', resize);
+
+  // ---------------------------------------------------------------------------
+  // Boot
+  // ---------------------------------------------------------------------------
+  (async function boot(){
+    resize();
+    buildRenderList();
+    const loaded = await Promise.all(
+      ASSET_NAMES.map(n => loadImage('/frontend/assets/island/' + n + '.png'))
+    );
+    ASSET_NAMES.forEach((n, i) => { if (loaded[i]) images[n] = loaded[i]; });
+    bgImage = await loadImage('/frontend/assets/bg-dawn.png');
+    requestAnimationFrame(frame);
+  })();
+})();
+</script>
+</body>
+</html>

@@ -26,6 +26,9 @@ const state = {
     allTilesLookup: null,
 
     gameStats: null,
+
+    // Live tile-colour experiment filter (driven by the on-screen TILE COLOR tool).
+    tileFilter: { hue: 0, sat: 100, bright: 100 },
 };
 
 export default state;

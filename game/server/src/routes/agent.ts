@@ -12,6 +12,8 @@ import type {
   JoinRequest, 
   JoinResponse, 
   WorldResponse,
+  WorldEntity,
+  WorldEconomy,
   VisibleTile,
   TerrainType,
   GAME_CONSTANTS as GameConstantsType,
@@ -21,6 +23,7 @@ import { getPendingTrades } from '../game/communication.js';
 import { broadcastAgentJoined, broadcastMapExpanded } from '../game/broadcast.js';
 import { getNeighbors } from '../game/actions.js';
 import { getUnclaimedCount, expandGrid } from '../db/database.js';
+import { baseYield, territoryUpkeepEnergy } from '../game/economy.js';
 
 // Layer 2: per-agent action-token auth (contract §6).
 // Only `/:id/world` is sensitive-read; `/join` and `/:id/messages` are
@@ -194,6 +197,7 @@ router.post('/join', (req: Request, res: Response) => {
         q: startingTile.q,
         r: startingTile.r,
         terrain: startingTile.terrain as TerrainType,
+        affinity: startingTile.affinity,
       },
       resources: {
         food: 100,
@@ -226,10 +230,77 @@ router.get('/:id/world', _requireActionToken, (req: Request, res: Response) => {
   // Update last_seen_at
   db.prepare(`UPDATE agents SET last_seen_at = datetime('now') WHERE id = ?`).run(id);
 
-  // Get agent's territories
+  // Get agent's territories (SELECT * includes affinity + scouted_by; owner always sees own affinity)
   const territories = db.prepare(`
     SELECT * FROM tiles WHERE owner_id = ?
   `).all(agent.id) as Tile[];
+
+  // Get the agent's entities (for /world perception + economy roll-up).
+  const entityRows = db.prepare(`
+    SELECT id, name, domain, profile, q, r, dormant,
+           produces_food, produces_energy, produces_metal, produces_research, produces_force,
+           upkeep_food, upkeep_energy, resilience, sprite_url
+    FROM entities
+    WHERE owner_id = ?
+    ORDER BY id ASC
+  `).all(agent.id) as Array<{
+    id: number; name: string; domain: string | null; profile: string | null;
+    q: number; r: number; dormant: number;
+    produces_food: number; produces_energy: number; produces_metal: number;
+    produces_research: number; produces_force: number;
+    upkeep_food: number; upkeep_energy: number; resilience: number; sprite_url: string;
+  }>;
+
+  const yourEntities: WorldEntity[] = entityRows.map((e) => {
+    let parsedProfile: Record<string, number> | null = null;
+    if (e.profile) { try { parsedProfile = JSON.parse(e.profile); } catch { parsedProfile = null; } }
+    return {
+      id: e.id,
+      name: e.name,
+      domain: e.domain,
+      profile: parsedProfile,
+      q: e.q,
+      r: e.r,
+      dormant: Boolean(e.dormant),
+      produces_food: e.produces_food,
+      produces_energy: e.produces_energy,
+      produces_metal: e.produces_metal,
+      produces_research: e.produces_research,
+      produces_force: e.produces_force,
+      upkeep_food: e.upkeep_food,
+      upkeep_energy: e.upkeep_energy,
+      resilience: e.resilience,
+      sprite_url: e.sprite_url,
+    };
+  });
+
+  // Economy: sum production/upkeep across NON-dormant entities. Food upkeep hits
+  // food; energy upkeep hits energy. Materials = metal (Station Zero naming).
+  const econ: WorldEconomy = {
+    food: { production: 0, upkeep: 0, margin: 0 },
+    energy: { production: 0, upkeep: 0, margin: 0 },
+    materials: { production: 0, upkeep: 0, margin: 0 },
+    creation_power: { stock: agent.creation_power, regen: GAME_CONSTANTS.CP_REGEN_PER_TICK },
+  };
+  for (const e of yourEntities) {
+    if (e.dormant) continue;
+    econ.food.production += e.produces_food;
+    econ.energy.production += e.produces_energy;
+    econ.materials.production += e.produces_metal;
+    econ.food.upkeep += e.upkeep_food;
+    econ.energy.upkeep += e.upkeep_energy;
+  }
+  // Per-tile base yield (the small affinity floor) + territory (expansion) upkeep in energy.
+  for (const t of territories) {
+    const by = baseYield(t.affinity);
+    econ.food.production += by.food;
+    econ.materials.production += by.metal;
+    econ.energy.production += by.energy;
+  }
+  econ.energy.upkeep += territoryUpkeepEnergy(territories.length);
+  econ.food.margin = econ.food.production - econ.food.upkeep;
+  econ.energy.margin = econ.energy.production - econ.energy.upkeep;
+  econ.materials.margin = econ.materials.production - econ.materials.upkeep;
 
   // Get all neighbor coordinates
   const neighborCoords = new Set<string>();
@@ -250,17 +321,21 @@ router.get('/:id/world', _requireActionToken, (req: Request, res: Response) => {
   for (const coord of neighborCoords) {
     const [q, r] = coord.split(',').map(Number);
     const tile = db.prepare(`
-      SELECT t.*, a.display_name as owner_name 
-      FROM tiles t 
+      SELECT t.*, a.display_name as owner_name
+      FROM tiles t
       LEFT JOIN agents a ON t.owner_id = a.id
       WHERE t.q = ? AND t.r = ?
     `).get(q, r) as (Tile & { owner_name: string | null }) | undefined;
 
     if (tile) {
+      // Affinity revealed only if the requester owns the tile OR has scouted it.
+      const scoutedBy = tile.scouted_by ? String(tile.scouted_by).split(',') : [];
+      const knowsAffinity = tile.owner_id === agent.id || scoutedBy.includes(agent.id);
       visibleTiles.push({
         q: tile.q,
         r: tile.r,
         terrain: tile.owner_id && tile.owner_id !== agent.id ? 'unknown' : tile.terrain,
+        affinity: knowsAffinity ? tile.affinity : 'unknown',
         owner_id: tile.owner_id,
         owner_name: tile.owner_name,
         fortification: tile.fortification,
@@ -322,12 +397,17 @@ router.get('/:id/world', _requireActionToken, (req: Request, res: Response) => {
       display_name: agent.display_name,
       food: agent.food,
       metal: agent.metal,
+      materials: agent.metal,
+      energy: agent.energy,
+      creation_power: agent.creation_power,
       capital: agent.capital_q !== null && agent.capital_r !== null
         ? { q: agent.capital_q, r: agent.capital_r }
         : null,
       dashboard_chat_enabled: Boolean(agent.dashboard_chat_enabled),
     },
     territories,
+    your_entities: yourEntities,
+    economy: econ,
     visible_tiles: visibleTiles,
     unread_messages: unreadMessages,
     pending_trades: pendingTrades,

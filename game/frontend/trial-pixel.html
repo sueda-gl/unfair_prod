@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Trial — native NEAREST pixellation</title>
+<style>
+  body{ margin:0; background:#0a0c16; color:#9fb6c9; font-family:'Courier New',monospace; padding:30px; }
+  h1{ font-size:14px; color:#8fd; letter-spacing:2px; margin:0 0 4px; }
+  p{ font-size:12px; color:#6a7a8a; margin:0 0 24px; }
+  .row{ display:flex; flex-wrap:wrap; gap:34px; align-items:flex-end; }
+  .cell{ position:relative; width:220px; height:210px; }
+  .tile{ position:absolute; left:50%; top:112px; transform:translate(-50%,-50%);
+         width:150px; image-rendering:pixelated; }
+  .spr{ position:absolute; left:50%; transform:translateX(-50%); image-rendering:pixelated; }
+  .lab{ position:absolute; bottom:0; left:0; width:100%; text-align:center; font-size:11px; color:#7a8a9a; }
+  .lab b{ color:#cfe; }
+  .ref .lab b{ color:#7dffb0; }
+</style></head>
+<body>
+  <h1>ANGLE test — wide market at 3/4 ISOMETRIC (corner/two-faces) vs flat front</h1>
+  <p>If the angle theory holds, the wide market now reads native (visible edge = depth) next to the forge &amp; spire, while the flat-front one stays plastered. All at 120px on a concrete tile.</p>
+  <div class="row" id="row"></div>
+  <script>
+    const W=120, TILE='tiles/tile_r0_c0.png';
+    const cells=[
+      ['forge (right)','assets/island3/bld_forge.png', true],
+      ['spire (right)','assets/island3/bld_spire.png', true],
+      ['market 3/4 ISO NEW','assets/island3/_trial/market_iso_84.png', true],
+      ['market FLAT (plastered)','assets/island3/_trial/market2_72.png', false],
+    ];
+    const row=document.getElementById('row');
+    for(const [label,src,ref] of cells){
+      const c=document.createElement('div'); c.className='cell'+(ref?' ref':'');
+      const t=document.createElement('img'); t.className='tile'; t.src=TILE; c.appendChild(t);
+      const b=document.createElement('img'); b.className='spr'; b.src=src; b.style.width=W+'px';
+      b.onload=()=>{ const h=b.naturalHeight/b.naturalWidth*W; b.style.top=(112+10-h)+'px'; };
+      b.onerror=()=>{ b.style.outline='1px dashed #533'; };
+      c.appendChild(b);
+      const l=document.createElement('div'); l.className='lab'; l.innerHTML='<b>'+label+'</b>'; c.appendChild(l);
+      row.appendChild(c);
+    }
+  </script>
+</body></html>

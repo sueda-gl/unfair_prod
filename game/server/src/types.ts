@@ -10,7 +10,9 @@ export interface Agent {
   id: string;
   display_name: string;
   food: number;
-  metal: number;
+  metal: number;          // reused semantically as "materials"
+  energy: number;         // Station Zero: structure power upkeep / Energy output
+  creation_power: number; // budget spent to author entities
   capital_q: number | null;
   capital_r: number | null;
   webhook_url: string | null;
@@ -34,9 +36,14 @@ export interface Tile {
   terrain: TerrainType;
   owner_id: string | null;
   fortification: number;
+  affinity: AffinityType;        // Station Zero: domain this tile favors (x1.5 output)
+  scouted_by: string | null;     // CSV of agent ids that have scouted this tile
 }
 
 export type TerrainType = 'farmland' | 'mine' | 'mixed' | 'barren';
+
+// A tile's domain affinity: matching a domain entity's output grants AFFINITY_BONUS.
+export type AffinityType = 'agriculture' | 'energy' | 'industry' | 'science' | 'military' | 'none';
 
 export interface Message {
   id: number;
@@ -93,7 +100,10 @@ export type EventType =
   | 'trade_rejected'
   | 'message'
   | 'tick'
-  | 'starvation';
+  | 'starvation'
+  | 'create'
+  | 'dormancy'
+  | 'overflight_granted';
 
 export interface GameState {
   id: number;
@@ -134,11 +144,46 @@ export interface JoinResponse {
     q: number;
     r: number;
     terrain: TerrainType;
+    affinity: AffinityType;
   };
   resources: {
     food: number;
     metal: number;
   };
+}
+
+// An agent's own entity, as surfaced in /world perception.
+export interface WorldEntity {
+  id: number;
+  name: string;
+  domain: string | null;
+  profile: Record<string, number> | null;  // parsed JSON CP allocation
+  q: number;
+  r: number;
+  dormant: boolean;
+  produces_food: number;
+  produces_energy: number;
+  produces_metal: number;
+  produces_research: number;
+  produces_force: number;
+  upkeep_food: number;
+  upkeep_energy: number;
+  resilience: number;
+  sprite_url: string;
+}
+
+// Per-resource production/upkeep/margin summed across the agent's live entities.
+export interface ResourceFlow {
+  production: number;
+  upkeep: number;
+  margin: number;
+}
+
+export interface WorldEconomy {
+  food: ResourceFlow;
+  energy: ResourceFlow;
+  materials: ResourceFlow;
+  creation_power: { stock: number; regen: number };
 }
 
 // GET /api/agent/:id/world
@@ -148,10 +193,15 @@ export interface WorldResponse {
     display_name: string;
     food: number;
     metal: number;
+    materials: number;       // alias of metal (Station Zero naming)
+    energy: number;          // Station Zero: structure power upkeep / Energy output
+    creation_power: number;  // budget spent to author entities
     capital: { q: number; r: number } | null;
     dashboard_chat_enabled: boolean;  // Whether human can chat with agent via dashboard
   };
   territories: Tile[];
+  your_entities: WorldEntity[];
+  economy: WorldEconomy;
   visible_tiles: VisibleTile[];
   unread_messages: Message[];
   pending_trades: Trade[];
@@ -167,6 +217,7 @@ export interface VisibleTile {
   q: number;
   r: number;
   terrain: TerrainType | 'unknown';  // Hidden if enemy-owned
+  affinity: AffinityType | 'unknown';  // Hidden unless owned or scouted by requester
   owner_id: string | null;
   owner_name: string | null;
   fortification: number;
@@ -190,6 +241,9 @@ export type AgentAction =
   | { type: 'trade_accept'; trade_id: number }
   | { type: 'trade_reject'; trade_id: number }
   | { type: 'set_capital'; target_q: number; target_r: number }
+  | { type: 'create_entity'; domain: string; profile: Record<string, number>; name?: string; subject?: string; target_q?: number; target_r?: number }
+  | { type: 'scout'; target_q: number; target_r: number }
+  | { type: 'grant_overflight'; to_agent_id: string }
   | { type: 'wait' };  // Do nothing this turn
 
 export interface ActionResponse {
@@ -207,15 +261,27 @@ export const GAME_CONSTANTS = {
   EXPAND_FOOD_COST: 20,
   EXPAND_METAL_COST: 10,
   
-  // Resource generation per tick
-  FARMLAND_FOOD: 10,
-  MINE_METAL: 10,
-  MIXED_FOOD: 5,
-  MIXED_METAL: 5,
-  BARREN_FOOD: 2,
-  
-  // Upkeep per tile per tick
-  UPKEEP_FOOD_PER_TILE: 3,
+  // Per-tile passive base yield, keyed to the tile's affinity (Station Zero:
+  // a small onboarding floor — authored entities are the real economy). { resource: amount }
+  BASE_YIELD: {
+    agriculture: { food: 2 },
+    energy: { energy: 2 },
+    industry: { metal: 2 },
+    science: { food: 1 },
+    military: { food: 1 },
+    none: { food: 1 },
+  } as Record<string, { food?: number; metal?: number; energy?: number }>,
+
+  // Expansion brake (Civ-style territory maintenance, paid in energy): the first
+  // FREE_TERRITORY_TILES tiles are free; each tile beyond costs this much energy/tick.
+  FREE_TERRITORY_TILES: 7,
+  TERRITORY_UPKEEP_ENERGY: 1,
+
+  // Creation Power regenerated per agent per tick
+  CP_REGEN_PER_TICK: 10,
+
+  // Tile affinity: domain-matching entity output is multiplied by this at creation.
+  AFFINITY_BONUS: 1.5,
   
   // Combat
   BASE_TILE_DEFENSE: 10,
@@ -252,4 +318,5 @@ export type WebhookEventType =
   | 'trade_proposed'
   | 'territory_lost'
   | 'trade_accepted'
-  | 'dashboard_message';
+  | 'dashboard_message'
+  | 'overflight_granted';

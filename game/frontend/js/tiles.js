@@ -74,6 +74,8 @@ export const TILES = {
 
     deco_crystal: '9',
     deco_globe: '7',
+    '7': '7',
+    '9': '9',
 
     trial_nature_1: 'hex_nature_1',
     trial_nature_2: 'hex_nature_2',
@@ -82,6 +84,9 @@ export const TILES = {
     trial_snow_1: 'snow_tile_1',
     trial_snow_2: 'snow_tile_2',
 
+    kawai: 'kawai',
+    vibe1: 'vibe1',
+    vibe2: 'vibe2',
     earthgreem: 'earthgreem',
     earthtilecorrect: 'earthtilecorrect',
     earthivy: 'earthivy',
@@ -132,6 +137,16 @@ const INTERIOR_POOL = [
     'ivycorrect', 'mushroomcorrextc',
 ];
 
+// Affinity → sprite pools. Affinity is now the tile TYPE, so a tile looks like
+// the domain it favours. Agriculture reuses the lush earth pool; the old MINE
+// pool is split into distinct ENERGY (reactor/pipes/cores) and INDUSTRY
+// (factory/grates/terminals) looks; science = consoles/instruments; military =
+// stark stone/metal; none = neutral earth interior.
+const ENERGY_POOL = ['hex_reactor', 'hex_core_orange', 'hex_pipes', 'hex_cables', 'hex_core_pink', 'hex_reactor'];
+const INDUSTRY_POOL = ['hex_factory', 'hex_grate1', 'hex_grate2', 'hex_grate3', 'hex_terminal1', 'hex_terminal2', 'hex_terminal3'];
+const SCIENCE_POOL = ['hex_console', 'hex_junction', 'hex_data', 'hex_vent1', 'hex_alien', 'hex_terminal3'];
+const MILITARY_POOL = ['hex_wall', 'hex_metal', 'hex_stone', 'hex_rock', 'hex_grid', 'hex_curve'];
+
 function hashQR(q, r) {
     return Math.abs((q * 73856093) ^ (r * 19349663));
 }
@@ -149,6 +164,22 @@ export function getTerrainSprite(terrain, q, r) {
         case 'barren':   return BARREN_POOL[hash % BARREN_POOL.length];
         case 'unknown':  return UNKNOWN_POOL[hash % UNKNOWN_POOL.length];
         default:         return INTERIOR_POOL[hash % INTERIOR_POOL.length];
+    }
+}
+
+// Affinity is the tile type: pick a sprite from the matching domain pool so a
+// tile LOOKS like what it's good for. 'none' / unknown fall back sensibly.
+export function getAffinitySprite(affinity, q, r) {
+    const hash = hashQR(q, r);
+    switch (affinity) {
+        case 'agriculture': return FARMLAND_POOL[hash % FARMLAND_POOL.length];
+        case 'energy':      return ENERGY_POOL[hash % ENERGY_POOL.length];
+        case 'industry':    return INDUSTRY_POOL[hash % INDUSTRY_POOL.length];
+        case 'science':     return SCIENCE_POOL[hash % SCIENCE_POOL.length];
+        case 'military':    return MILITARY_POOL[hash % MILITARY_POOL.length];
+        case 'unknown':     return UNKNOWN_POOL[hash % UNKNOWN_POOL.length];
+        case 'none':
+        default:            return INTERIOR_POOL[hash % INTERIOR_POOL.length];
     }
 }
 

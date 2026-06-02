@@ -11,6 +11,9 @@ import agentRoutes from './routes/agent.js';
 import mapRoutes from './routes/map.js';
 import actionRoutes from './routes/actions.js';
 import dashboardRoutes from './routes/dashboard.js';
+import devRoutes from './routes/dev.js';
+import realtimeRoutes from './routes/realtime.js';
+import demoRoutes from './routes/demo.js';
 
 // Import database to initialize it
 import './db/database.js';
@@ -105,6 +108,12 @@ app.use('/api/agent', agentRoutes);
 app.use('/api/map', mapRoutes);
 app.use('/api/action', actionRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+// Dev-only: on-demand entity creation (no auth — local/demo use only).
+app.use('/api/dev', devRoutes);
+// Demo-only: realtime voice call session minting (no auth — local/demo use only).
+app.use('/api/realtime', realtimeRoutes);
+// Demo-only: voice-call tool calls → real game side effects (no auth — local/demo use only).
+app.use('/api/demo', demoRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

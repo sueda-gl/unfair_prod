@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station Zero — Command Bridge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Pixelify+Sans:wght@400..700&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* ===== STATION OS — phosphor HUD over the world ===== */
+    --bg:#06070e;
+    --glass:rgba(8,11,22,.72); --glass-solid:rgba(8,11,22,.86); --panel-hi:#11162b;
+    --frame:#2c3a63; --frame-2:#1b2240;
+    --bevel-hi:rgba(140,190,255,.08); --bevel-lo:rgba(0,0,0,.62);
+    --phos:#74f0d2; --phos-dim:#2f7d6e;
+    --amber:#f0b676; --gold:#ffd24a;
+    --coral:#ff8e6e;
+    --txt:#e8e9fb; --txt-dim:#8b93c0; --txt-faint:#565d8c;
+    --scan:rgba(3,7,14,.18);
+    --shadow:rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{ font-family:'Nunito',sans-serif; color:var(--txt); background:var(--bg); overflow:hidden; }
+  #game-canvas{ position:fixed; inset:0; z-index:0; display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
+
+  /* faint CRT scanline over the whole frame */
+  body::after{ content:""; position:fixed; inset:0; pointer-events:none; z-index:40;
+    background:repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.04) 2px 3px); }
+
+  /* ===== cockpit corner brackets (frames the viewport) ===== */
+  .hud-corner{ position:fixed; width:30px; height:30px; pointer-events:none; z-index:30; border:2px solid rgba(116,240,210,.32); }
+  .hud-corner.tl{ top:9px; left:9px; border-right:none; border-bottom:none; }
+  .hud-corner.tr{ top:9px; right:9px; border-left:none; border-bottom:none; }
+  .hud-corner.bl{ bottom:9px; left:9px; border-right:none; border-top:none; }
+  .hud-corner.br{ bottom:9px; right:9px; border-left:none; border-top:none; }
+
+  /* ===== shared HUD cluster shell (docks to a corner, see-through over the map) ===== */
+  .hud{ position:fixed; z-index:11; background:var(--glass); border:1px solid var(--frame);
+    box-shadow:0 8px 26px rgba(0,0,0,.5), inset 1px 1px 0 var(--bevel-hi);
+    -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
+    clip-path:polygon(0 11px,11px 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%); }
+  .hud-label{ font-family:'VT323',monospace; font-size:14px; letter-spacing:1.6px; text-transform:uppercase; color:var(--phos);
+    opacity:.85; display:flex; align-items:center; gap:7px; text-shadow:0 0 8px rgba(116,240,210,.3); }
+  .hud-label .mk{ opacity:.7; }
+  .hud-label .ct{ margin-left:auto; color:var(--txt-faint); letter-spacing:1px; }
+
+  /* ===== TOP-LEFT · civ vitals ===== */
+  #vitals{ top:18px; left:18px; width:312px; padding:11px 13px; }
+  .vit-id{ display:flex; align-items:baseline; gap:8px; margin:9px 0 10px; }
+  .vit-id .civ{ font-family:'Pixelify Sans',sans-serif; font-weight:700; font-size:20px; color:var(--txt); letter-spacing:.4px; }
+  .vit-id .sec{ margin-left:auto; font-family:'VT323',monospace; font-size:16px; color:var(--txt-dim); }
+  .vit-id .sec b{ color:var(--phos); font-weight:400; font-size:19px; }
+  .vitals-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .res{ display:flex; align-items:center; gap:9px; background:rgba(10,14,28,.66); border:1px solid var(--frame);
+    box-shadow:inset 1px 1px 0 var(--bevel-hi); padding:6px 8px;
+    clip-path:polygon(0 5px,5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%); }
+  .res .ico{ width:26px;height:26px;flex:0 0 auto; border:1px solid var(--frame); display:flex; align-items:center; justify-content:center;
+    background:#070b16; box-shadow:inset 1px 1px 0 var(--bevel-hi); }
+  .res .ico svg{ width:18px; height:18px; display:block; }
+  .rlabel{ font-family:'VT323',monospace; font-size:12px; text-transform:uppercase; letter-spacing:1.4px; color:var(--txt-dim); line-height:1; }
+  .rval{ font-family:'VT323',monospace; font-size:21px; color:var(--txt); margin-top:2px; line-height:1; }
+  .rval.cre{ color:var(--coral); text-shadow:0 0 8px rgba(255,142,110,.4); }
+
+  /* ===== TOP-RIGHT · standings ===== */
+  #standings{ top:18px; right:18px; width:236px; padding:10px 12px; }
+  #lb-list{ margin-top:8px; position:relative; }
+  .lb-row{ display:flex; align-items:center; gap:9px; padding:4px 2px; border-bottom:1px solid var(--frame-2); }
+  .lb-row:last-child{ border-bottom:none; }
+  .lb-row .rk{ font-family:'VT323',monospace; font-size:15px; color:var(--txt-faint); width:15px; text-align:center; flex:0 0 auto; }
+  .lb-row .pip{ width:9px;height:9px; flex:0 0 auto; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); }
+  .lb-row .nm{ flex:1; font-family:'Pixelify Sans',sans-serif; font-size:14px; color:var(--txt);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lb-row .nm.me{ color:var(--coral); text-shadow:0 0 8px rgba(255,142,110,.5); }
+  .lb-row .tl{ font-family:'VT323',monospace; font-size:18px; color:var(--phos); }
+
+  /* ===== BOTTOM-LEFT · dispatches ===== */
+  #dispatches{ bottom:18px; left:18px; width:340px; padding:10px 12px; }
+  #feed-list{ margin-top:8px; max-height:150px; overflow:hidden; }
+  .feed-row{ font-size:12.5px; line-height:1.5; color:var(--txt-dim); margin-bottom:4px; }
+  .feed-row::before{ content:"› "; color:var(--phos-dim); }
+  .feed-row b{ color:var(--amber); font-weight:800; }
+  .muted{ color:var(--txt-faint); font-style:italic; font-size:12.5px; }
+
+  /* ===== BOTTOM-RIGHT · ALEX comm + command (the action corner) ===== */
+  .cc{ position:fixed; bottom:18px; right:18px; width:392px; z-index:12; max-height:66vh;
+    background:var(--glass-solid); border:1px solid var(--frame);
+    -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+    box-shadow:0 12px 34px rgba(0,0,0,.55), inset 1px 1px 0 var(--bevel-hi);
+    display:flex; flex-direction:column; font-size:14px;
+    clip-path:polygon(0 12px,12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+    transition:transform .32s cubic-bezier(.6,.05,.2,1); }
+  .cc.closed{ transform:translateY(calc(100% + 28px)); }
+
+  .comm-head{ flex:0 0 auto; position:relative; display:flex; align-items:center; gap:11px; padding:11px 13px 10px;
+    background:linear-gradient(180deg,rgba(17,22,43,.9),rgba(11,15,30,.5)); border-bottom:1px solid var(--frame); }
+  .avatar{ width:46px;height:46px;flex:0 0 auto; border:1px solid var(--phos);
+    background:#08110f; box-shadow:inset 1px 1px 0 var(--bevel-hi), 0 0 14px rgba(116,240,210,.28);
+    display:flex;align-items:center;justify-content:center;
+    clip-path:polygon(0 6px,6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%); }
+  .avatar canvas{ image-rendering:pixelated; width:38px; height:38px; display:block; }
+  .avatar .mono{ font-family:'Pixelify Sans',sans-serif; font-weight:700; font-size:24px; color:var(--phos); }
+  .comm-id{ min-width:0; flex:1; }
+  .hd-name{ font-family:'Pixelify Sans',sans-serif; font-weight:700; font-size:21px; line-height:1; color:var(--txt); letter-spacing:.4px; }
+  .hd-sub{ margin-top:5px; font-size:10.5px; letter-spacing:1.4px; text-transform:uppercase; color:var(--txt-dim); display:flex; align-items:center; gap:7px; font-weight:700; }
+  .dot-online{ width:8px;height:8px; background:var(--phos); box-shadow:0 0 8px var(--phos); display:inline-block; }
+  .comm-live{ font-family:'VT323',monospace; font-size:14px; letter-spacing:1px; color:var(--coral); display:flex; align-items:center; gap:5px; }
+  .comm-live::before{ content:""; width:7px;height:7px;background:var(--coral);box-shadow:0 0 8px var(--coral);display:inline-block; animation:blink 1.3s steps(2) infinite; }
+  .comm-min{ width:16px;height:14px; border:1px solid var(--frame); background:var(--panel-hi); color:var(--txt-dim);
+    display:inline-flex;align-items:center;justify-content:center; font-family:'VT323';font-size:12px; cursor:pointer; }
+  .comm-min:hover{ color:var(--phos); }
+
+  .cc-tabs{ flex:0 0 auto; display:flex; gap:5px; padding:8px 11px 0; background:rgba(11,15,30,.6); border-bottom:1px solid var(--frame); }
+  .tab{ font-family:'VT323',monospace; font-size:17px; letter-spacing:.5px; color:var(--txt-dim);
+    background:var(--panel-hi); border:1px solid var(--frame); border-bottom:none; padding:5px 15px 6px; cursor:pointer;
+    position:relative; top:1px; box-shadow:inset 1px 1px 0 var(--bevel-hi);
+    clip-path:polygon(0 6px,6px 0,100% 0,100% 100%,0 100%); }
+  .tab[aria-selected="true"]{ background:rgba(11,15,30,.6); color:var(--phos); z-index:2; padding-bottom:7px;
+    box-shadow:inset 0 2px 0 var(--phos), inset 1px 1px 0 var(--bevel-hi); }
+  .tab:hover:not([aria-selected="true"]){ background:#161c34; color:var(--txt); }
+
+  .cc-body{ flex:1 1 auto; overflow-y:auto; background:rgba(9,12,24,.5); position:relative; min-height:90px; }
+  .cc-body::-webkit-scrollbar{ width:11px; }
+  .cc-body::-webkit-scrollbar-track{ background:rgba(8,11,22,.5); border-left:1px solid var(--frame); }
+  .cc-body::-webkit-scrollbar-thumb{ background:var(--panel-hi); border:1px solid var(--frame); }
+  .panel{ display:none; } .panel.active{ display:block; }
+
+  .sec-h{ font-family:'VT323',monospace; font-size:16px; letter-spacing:.5px; color:var(--phos);
+    display:flex; align-items:center; gap:8px; padding:11px 14px 4px; }
+  .sec-h::after{ content:""; flex:1; height:1px; background:repeating-linear-gradient(90deg,var(--frame) 0 4px,transparent 4px 8px); }
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:5px 13px 9px; }
+  .card{ display:flex; align-items:center; gap:8px; background:rgba(10,14,28,.7); border:1px solid var(--frame);
+    box-shadow:inset 1px 1px 0 var(--bevel-hi); padding:7px;
+    clip-path:polygon(0 6px,6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%); }
+  .card.dormant{ opacity:.5; filter:saturate(.5); }
+  .thumb{ width:36px;height:36px;flex:0 0 auto; image-rendering:pixelated; border:1px solid var(--frame);
+    background:repeating-conic-gradient(#141830 0% 25%, #0c0f1d 0% 50%) 0/12px 12px; object-fit:cover; }
+  .cmeta{ min-width:0; line-height:1.1; }
+  .cname{ font-family:'Pixelify Sans',sans-serif; font-weight:600; font-size:14px; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cdomain{ margin-top:3px; display:inline-block; font-family:'VT323',monospace; font-size:11px; text-transform:uppercase; letter-spacing:1px;
+    color:var(--txt-dim); background:var(--panel-hi); border:1px solid var(--frame); padding:0 6px; }
+  .cdomain.agriculture{ color:#a9d6b6; border-color:#2c5a3e; } .cdomain.military{ color:#e8a89a; border-color:#5a2c3a; }
+  .cdomain.industry{ color:#d8c79a; border-color:#5a4c2c; } .cdomain.science{ color:#a8c2e0; border-color:#2c405a; }
+  .empty{ padding:4px 14px 11px; color:var(--txt-faint); font-style:italic; font-size:12.5px; }
+
+  .thread{ padding:12px 13px 8px; display:flex; flex-direction:column; gap:10px; }
+  .msg{ max-width:90%; }
+  .msg .who{ font-family:'VT323',monospace; font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--phos-dim); margin-bottom:3px; }
+  .msg .bub{ padding:8px 11px; font-size:13px; line-height:1.45; border:1px solid var(--frame);
+    clip-path:polygon(0 6px,6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%); }
+  .msg.alex{ align-self:flex-start; } .msg.alex .bub{ background:var(--panel-hi); color:var(--txt); }
+  .msg.you{ align-self:flex-end; } .msg.you .who{ color:var(--coral); text-align:right; } .msg.you .bub{ background:#2a1c2a; border-color:#5a3550; }
+  .msg.sys .bub{ background:transparent; border:1px dashed var(--frame); color:var(--txt-dim); font-style:italic; }
+
+  .composer{ border-top:1px solid var(--frame); background:rgba(11,15,30,.7); padding:10px 13px 11px; flex:0 0 auto; }
+  .chips{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:9px; }
+  .chip{ font-family:'VT323',monospace; font-size:14px; color:var(--phos); background:rgba(10,14,28,.7); border:1px solid var(--frame);
+    box-shadow:inset 1px 1px 0 var(--bevel-hi); padding:2px 10px; cursor:pointer;
+    clip-path:polygon(0 5px,5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%); }
+  .chip::before{ content:"+ "; color:var(--phos-dim); }
+  .chip:hover{ background:var(--panel-hi); color:#bafff0; }
+  .inputrow{ display:flex; gap:8px; }
+  .inputrow input{ flex:1; min-width:0; font-family:'Nunito'; font-size:13px; color:var(--txt); background:rgba(8,11,22,.8);
+    border:1px solid var(--frame); box-shadow:inset 1px 1px 0 var(--bevel-lo); padding:9px 11px; }
+  .inputrow input::placeholder{ color:var(--txt-faint); }
+  .inputrow input:focus{ outline:none; border-color:var(--phos); box-shadow:inset 1px 1px 0 var(--bevel-lo), 0 0 0 1px rgba(116,240,210,.3); }
+  .sendbtn{ flex:0 0 auto; font-family:'Pixelify Sans',sans-serif; font-weight:600; font-size:14px; color:#04201d;
+    background:var(--phos); border:1px solid var(--phos); box-shadow:inset 1px 1px 0 rgba(255,255,255,.3), 2px 2px 0 rgba(0,0,0,.4); padding:0 17px; cursor:pointer;
+    clip-path:polygon(0 6px,6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%); }
+  .sendbtn:hover{ background:#8efce0; }
+  .sendbtn.busy{ opacity:.5; pointer-events:none; }
+
+  .intel{ padding:5px 14px 13px; }
+  .intel-row{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; border-bottom:1px solid var(--frame-2); padding:9px 2px; }
+  .intel-row .k{ font-size:12.5px; color:var(--txt-dim); }
+  .intel-row .v{ font-family:'VT323',monospace; font-size:19px; color:var(--phos); }
+  .intel-note{ margin-top:12px; font-size:12.5px; line-height:1.55; color:var(--txt-dim); background:var(--panel-hi);
+    border:1px solid var(--frame); border-left:3px solid var(--phos); padding:10px 12px; }
+  .intel-note b{ color:var(--txt); }
+
+  .cc-foot{ flex:0 0 auto; font-family:'VT323',monospace; font-size:14px; color:var(--phos);
+    background:var(--panel-hi); border-top:1px solid var(--frame); padding:3px 11px; display:flex; align-items:center; gap:8px; }
+  .cc-foot .blink{ animation:blink 1.1s steps(2) infinite; }
+  @keyframes blink{ 50%{opacity:.2;} }
+
+  /* reopen tab (when comm corner is minimized) */
+  .cc-toggle{ position:fixed; z-index:13; bottom:18px; right:18px; display:none;
+    font-family:'VT323',monospace; font-size:16px; letter-spacing:1px; color:#04201d; cursor:pointer;
+    background:var(--phos); border:1px solid var(--phos); padding:7px 15px;
+    box-shadow:2px 2px 0 rgba(0,0,0,.45); clip-path:polygon(0 7px,7px 0,100% 0,100% 100%,0 100%); }
+  .cc-toggle.show{ display:block; }
+
+  /* ===== hide dev-only tools ===== */
+  #tile-color-tool{ display:none !important; }
+  #sc-dev{ display:none !important; }
+
+  /* ===== voice-call UI — STATION OS skin (overrides voicecall.js injected styles) ===== */
+  #sc-call-root .sc-card{ background:var(--glass-solid) !important; border:1px solid var(--frame) !important; border-radius:0 !important;
+    color:var(--txt) !important; box-shadow:4px 4px 0 rgba(0,0,0,.55), inset 1px 1px 0 var(--bevel-hi) !important; }
+  #sc-call-root #sc-incoming, #sc-call-root #sc-incall{
+    clip-path:polygon(0 10px,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%); }
+  #sc-call-root .sc-sub{ color:var(--phos); letter-spacing:.18em; }
+  #sc-call-root .sc-name, #sc-call-root .sc-nm{ font-family:'Pixelify Sans',sans-serif; color:var(--txt); }
+  #sc-call-root .sc-line{ color:var(--txt-dim); }
+  #sc-call-root .sc-avatar{ border-radius:0 !important; border:1px solid var(--phos) !important; background:#08110f !important;
+    color:var(--phos) !important; font-family:'Pixelify Sans',sans-serif !important; box-shadow:inset 1px 1px 0 var(--bevel-hi), 0 0 14px rgba(116,240,210,.25) !important;
+    clip-path:polygon(0 7px,7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%); }
+  #sc-call-root .sc-pulse{ box-shadow:none !important; }
+  #sc-call-root .sc-amp{ border-radius:0 !important; border-color:var(--phos) !important; }
+  #sc-call-root .sc-timer{ color:var(--phos) !important; font-family:'VT323',monospace !important; font-size:14px !important; }
+  #sc-call-root .sc-cap{ color:var(--txt-dim) !important; font-family:'VT323',monospace !important; font-size:15px !important; }
+  #sc-call-root .sc-btn, #sc-call-root .sc-icon-btn{ border-radius:0 !important; font-family:'Pixelify Sans',sans-serif !important;
+    clip-path:polygon(0 5px,5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%); }
+  #sc-call-root .sc-accept{ background:var(--phos) !important; color:#04201d !important; }
+  #sc-call-root .sc-decline, #sc-call-root .sc-hang, #sc-call-root .sc-hang-btn{ background:var(--coral) !important; border-color:var(--coral) !important; color:#1a0a06 !important; }
+  #sc-call-root .sc-icon-btn{ border:1px solid var(--frame) !important; background:var(--panel-hi) !important; color:var(--txt) !important; }
+</style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- cockpit corner frame -->
+  <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+  <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+
+  <!-- TOP-LEFT · civ vitals -->
+  <aside id="vitals" class="hud">
+    <div class="hud-label"><span class="mk">⬡</span> Civ_Vitals<span class="ct">SECTOR α</span></div>
+    <div class="vit-id"><span class="civ" id="civName">STATION ZERO</span><span class="sec"><b id="tileCount">—</b> sectors</span></div>
+    <div class="vitals-grid">
+      <div class="res">
+        <span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="3" width="2" height="11" fill="#9c7b46"/><rect x="3" y="4" width="3" height="2" fill="#f0b676"/><rect x="10" y="4" width="3" height="2" fill="#f0b676"/><rect x="3" y="7" width="3" height="2" fill="#f0b676"/><rect x="10" y="7" width="3" height="2" fill="#f0b676"/><rect x="4" y="10" width="2" height="2" fill="#f0b676"/><rect x="10" y="10" width="2" height="2" fill="#f0b676"/></svg></span>
+        <div><div class="rlabel">Food</div><div class="rval" id="rFood">—</div></div>
+      </div>
+      <div class="res">
+        <span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="8" y="2" width="3" height="2" fill="#ffd24a"/><rect x="6" y="4" width="3" height="2" fill="#ffd24a"/><rect x="4" y="6" width="7" height="2" fill="#ffd24a"/><rect x="8" y="8" width="3" height="2" fill="#ffd24a"/><rect x="6" y="10" width="3" height="2" fill="#ffd24a"/><rect x="4" y="12" width="3" height="2" fill="#ffd24a"/></svg></span>
+        <div><div class="rlabel">Energy</div><div class="rval" id="rEnergy">—</div></div>
+      </div>
+      <div class="res">
+        <span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="2" width="2" height="2" fill="#cdd9f2"/><rect x="5" y="4" width="6" height="2" fill="#9fb2dd"/><rect x="3" y="6" width="10" height="2" fill="#9fb2dd"/><rect x="5" y="8" width="6" height="2" fill="#7e92c4"/><rect x="6" y="10" width="4" height="2" fill="#7e92c4"/><rect x="7" y="12" width="2" height="2" fill="#6b7eb0"/></svg></span>
+        <div><div class="rlabel">Materials</div><div class="rval" id="rMat">—</div></div>
+      </div>
+      <div class="res">
+        <span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="1" width="2" height="5" fill="#ff8e6e"/><rect x="7" y="10" width="2" height="5" fill="#ff8e6e"/><rect x="1" y="7" width="5" height="2" fill="#ff8e6e"/><rect x="10" y="7" width="5" height="2" fill="#ff8e6e"/><rect x="6" y="6" width="4" height="4" fill="#ffd0c0"/></svg></span>
+        <div><div class="rlabel">Creation</div><div class="rval cre" id="rCre">—</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- TOP-RIGHT · standings -->
+  <aside id="standings" class="hud">
+    <div class="hud-label"><span class="mk">⬡</span> Standings<span class="ct">PWR</span></div>
+    <div id="lb-list"><span class="muted">surveying the field…</span></div>
+  </aside>
+
+  <!-- BOTTOM-LEFT · dispatches -->
+  <aside id="dispatches" class="hud">
+    <div class="hud-label"><span class="mk">⬡</span> Dispatches<span class="ct">LIVE</span></div>
+    <div id="feed-list"><span class="muted">awaiting word…</span></div>
+  </aside>
+
+  <!-- BOTTOM-RIGHT · ALEX comm + command -->
+  <aside class="cc" id="cc" role="region" aria-label="Commander Comm">
+    <div class="comm-head">
+      <div class="avatar" id="avatar"><span class="mono" id="avatarMono">A</span></div>
+      <div class="comm-id">
+        <div class="hd-name" id="alexName">ALEX</div>
+        <div class="hd-sub"><span class="dot-online"></span> online · commander</div>
+      </div>
+      <span class="comm-live">LIVE</span>
+      <span class="comm-min" title="minimize" onclick="toggleCC()">_</span>
+    </div>
+
+    <div class="cc-tabs" role="tablist">
+      <div class="tab" role="tab" data-tab="comms" aria-selected="true">Comms</div>
+      <div class="tab" role="tab" data-tab="creatures" aria-selected="false">Units</div>
+      <div class="tab" role="tab" data-tab="intel" aria-selected="false">Intel</div>
+    </div>
+
+    <div class="cc-body">
+      <section class="panel active" id="panel-comms" role="tabpanel">
+        <div class="thread" id="thread">
+          <div class="msg alex"><div class="who">Alex</div><div class="bub">Boss — I'm running the civ on my own. Direct me here or over Telegram. I'll fold your orders into the next turn.</div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-creatures" role="tabpanel">
+        <div class="sec-h">Yours · alex's creations</div>
+        <div class="grid" id="gridYours"></div>
+        <div class="sec-h">Rivals · the field</div>
+        <div class="grid" id="gridRivals"></div>
+      </section>
+
+      <section class="panel" id="panel-intel" role="tabpanel">
+        <div class="sec-h">Standing · home cluster</div>
+        <div class="intel">
+          <div class="intel-row"><span class="k">Territory held</span><span class="v" id="iTiles">—</span></div>
+          <div class="intel-row"><span class="k">Active creatures</span><span class="v" id="iYours">—</span></div>
+          <div class="intel-row"><span class="k">Rivals tracked</span><span class="v" id="iRivals">—</span></div>
+          <div class="intel-row"><span class="k">Command channel</span><span class="v" style="font-size:14px">Telegram + here</span></div>
+          <div class="intel-note" id="iNote"><b>Alex's read:</b> standing by.</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="composer" id="composer">
+      <div class="chips">
+        <span class="chip" data-q="What's our situation?">situation?</span>
+        <span class="chip" data-q="What's your plan?">plan?</span>
+        <span class="chip" data-q="Any threats?">threats?</span>
+        <span class="chip" data-q="Build us up.">build up</span>
+      </div>
+      <div class="inputrow">
+        <input id="chatInput" type="text" placeholder="Order Alex…" aria-label="Message Alex">
+        <button class="sendbtn" id="sendBtn">Send</button>
+      </div>
+    </div>
+
+    <div class="cc-foot"><span class="blink">▮</span><span id="footMsg">C:\STATION0 — linking…</span></div>
+  </aside>
+  <div class="cc-toggle" id="cc-toggle" onclick="toggleCC()">▸ COMMS</div>
+
+  <script type="module" src="js/main.js"></script>
+  <script type="module">
+    import { initVoiceCall } from './js/voicecall.js';
+    import { initDemoActions } from './js/demo-actions.js';
+    initVoiceCall();
+    initDemoActions();
+  </script>
+  <script>
+  (function(){
+    "use strict";
+    var AGENT_ID = 'alex';
+    var $ = function(id){ return document.getElementById(id); };
+    var fmt = function(n){ return (typeof n==='number' && isFinite(n)) ? n.toLocaleString('en-US') : '—'; };
+    var KNOWN = {agriculture:1,military:1,industry:1,science:1};
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+    window.toggleCC = function(){
+      var cc=$('cc'), tg=$('cc-toggle');
+      cc.classList.toggle('closed');
+      tg.classList.toggle('show', cc.classList.contains('closed'));
+    };
+
+    /* tabs */
+    var tabs = document.querySelectorAll('.tab'); var composer = $('composer');
+    function selectTab(name){
+      tabs.forEach(function(t){ t.setAttribute('aria-selected', t.getAttribute('data-tab')===name?'true':'false'); });
+      ['comms','creatures','intel'].forEach(function(n){ var p=$('panel-'+n); if(p) p.classList.toggle('active', n===name); });
+      composer.style.display = (name==='comms') ? '' : 'none';
+    }
+    tabs.forEach(function(t){ t.addEventListener('click', function(){ selectTab(t.getAttribute('data-tab')); }); });
+
+    function renderAlex(a){
+      if(!a) return;
+      $('alexName').textContent = (a.display_name||'ALEX').toUpperCase();
+      var cn=$('civName'); if(cn) cn.textContent = (a.display_name||'STATION ZERO').toUpperCase();
+      $('avatarMono').textContent = ((a.display_name||'A').trim().charAt(0)||'A').toUpperCase();
+      $('tileCount').textContent = fmt(a.territory_count);
+      $('iTiles').textContent = fmt(a.territory_count)+(a.territory_count===1?' tile':' tiles');
+      $('rFood').textContent=fmt(a.food); $('rEnergy').textContent=fmt(a.energy);
+      $('rMat').textContent=fmt(a.materials); $('rCre').textContent=fmt(a.creation_power);
+      var lean = a.energy!=null && a.energy<40;
+      $('iNote').innerHTML = '<b>Alex\'s read:</b> food at '+fmt(a.food)+', materials '+fmt(a.materials)+
+        '. Energy runs <b>'+(lean?'lean':'steady')+'</b> at '+fmt(a.energy)+', creation power '+fmt(a.creation_power)+'.';
+    }
+    function makeCard(c){
+      var card=document.createElement('div'); card.className='card'+(c.dormant?' dormant':'');
+      var img=document.createElement('img'); img.className='thumb'; img.alt=c.name||''; img.loading='lazy';
+      if(c.sprite_url) img.src=c.sprite_url; img.onerror=function(){img.style.visibility='hidden';};
+      card.appendChild(img);
+      var meta=document.createElement('div'); meta.className='cmeta';
+      var nm=document.createElement('div'); nm.className='cname'; nm.textContent=c.name||'Unknown'; meta.appendChild(nm);
+      var dm=(c.domain||'').toLowerCase(); var tag=document.createElement('span');
+      tag.className='cdomain'+(KNOWN[dm]?' '+dm:''); tag.textContent=c.domain||'legacy'; meta.appendChild(tag);
+      card.appendChild(meta); return card;
+    }
+    function renderGrid(el, list, emptyMsg){
+      var nx=el.nextSibling; if(nx && nx.className==='empty') nx.remove();
+      el.innerHTML='';
+      if(!list || !list.length){ var e=document.createElement('div'); e.className='empty'; e.textContent=emptyMsg;
+        el.parentNode.insertBefore(e, el.nextSibling); return; }
+      list.forEach(function(c){ el.appendChild(makeCard(c)); });
+    }
+    function renderCreatures(yours, rivals){
+      renderGrid($('gridYours'), yours, 'No creations yet.');
+      renderGrid($('gridRivals'), rivals, 'No rivals detected yet.');
+      $('iYours').textContent=(yours||[]).length; $('iRivals').textContent=(rivals||[]).length;
+    }
+
+    /* pixel fox avatar (single drawn frame) */
+    function drawAvatar(){
+      var box=$('avatar'); var cv=document.createElement('canvas'); cv.width=16; cv.height=16;
+      var ctx=cv.getContext('2d'); if(!ctx) return;
+      var P={o:'#d97e72',l:'#e89a8c',w:'#f4efe2',k:'#4a4a45'};
+      var ART=["................","..o..........o..",".oo..........oo.",".ooo........ooo.",
+        ".ooooo....ooooo.","..ooooooooooooo.","..ooollllllooo..","..oolwwllwwloo..",
+        "..oolwkllkwloo..","..ooollllllooo..","...ooollllooo...","....oolllloo....",
+        ".....oollloo....","......ollll.....",".......oll......","................"];
+      for(var y=0;y<ART.length;y++) for(var x=0;x<ART[y].length;x++){ var ch=ART[y].charAt(x);
+        if(ch==='.'||ch===' ')continue; var col=P[ch]; if(!col)continue; ctx.fillStyle=col; ctx.fillRect(x,y,1,1); }
+      var mono=$('avatarMono'); if(mono) mono.style.display='none'; box.appendChild(cv);
+    }
+
+    /* standings + dispatches */
+    function renderLeaderboard(list){
+      $('lb-list').innerHTML = list.slice(0,8).map(function(a,i){
+        var me=a.id===AGENT_ID;
+        return '<div class="lb-row"><span class="rk">'+(i+1)+'</span>'+
+          '<span class="pip" style="background:'+(me?'#ff8e6e':'#74f0d2')+'"></span>'+
+          '<span class="nm'+(me?' me':'')+'">'+esc(a.display_name||a.id)+'</span>'+
+          '<span class="tl">'+a.territory_count+'</span></div>';
+      }).join('');
+    }
+    var CW=['captured','attack','dormant','expanded','created','trade','starvation','gift'];
+    function renderFeed(ev){
+      $('feed-list').innerHTML = ev.length ? ev.map(function(e){
+        var d=esc(e.description||e.type||''); CW.forEach(function(w){ d=d.replace(new RegExp('('+w+')','i'),'<b>$1</b>'); });
+        return '<div class="feed-row">'+d+'</div>';
+      }).join('') : '<span class="muted">awaiting word…</span>';
+    }
+
+    /* chat (real, via dashboard) */
+    function addMsg(cls, who, text){
+      var t=$('thread'); var m=document.createElement('div'); m.className='msg '+cls;
+      m.innerHTML='<div class="who">'+esc(who)+'</div><div class="bub">'+esc(text)+'</div>';
+      t.appendChild(m); var b=document.querySelector('.cc-body'); if(b) b.scrollTop=b.scrollHeight;
+    }
+    function send(text){
+      text=(text||'').trim(); if(!text) return; addMsg('you','You',text); $('chatInput').value='';
+      var btn=$('sendBtn'); btn.classList.add('busy');
+      fetch('/api/dashboard/'+AGENT_ID+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:text})})
+        .then(function(r){return r.json();})
+        .then(function(d){ addMsg('alex','Alex', d.reply||d.message||d.error||'No response'); })
+        .catch(function(){ addMsg('sys','—','Couldn\'t reach the in-browser channel — try Telegram (@Alextilelocalbot).'); })
+        .finally(function(){ btn.classList.remove('busy'); });
+    }
+    $('sendBtn').addEventListener('click', function(){ send($('chatInput').value); });
+    $('chatInput').addEventListener('keydown', function(e){ if(e.key==='Enter') send($('chatInput').value); });
+    document.querySelectorAll('.chip').forEach(function(c){ c.addEventListener('click', function(){
+      $('chatInput').value=c.getAttribute('data-q'); $('chatInput').focus(); }); });
+
+    /* live data */
+    function safeJson(u){ return fetch(u).then(function(r){ if(!r.ok) throw 0; return r.json(); }); }
+    function loadAgents(){
+      return safeJson('/api/map/agents').then(function(list){
+        if(!Array.isArray(list)) return false;
+        var me=list.filter(function(x){return x&&x.id===AGENT_ID;})[0];
+        if(me) renderAlex(me); renderLeaderboard(list); return true;
+      }).catch(function(){ return false; });
+    }
+    function loadCreatures(){
+      return safeJson('/api/map/entities').then(function(arr){
+        if(!Array.isArray(arr)) return false;
+        var y=[],r=[]; arr.forEach(function(e){ var rec={name:e.name,domain:e.domain,sprite_url:e.sprite_url,dormant:!!e.dormant};
+          if(e.owner_id===AGENT_ID) y.push(rec); else r.push(rec); });
+        renderCreatures(y,r); return true;
+      }).catch(function(){ return false; });
+    }
+    function loadFeed(){ return safeJson('/api/map/events?limit=8').then(function(ev){ if(Array.isArray(ev)) renderFeed(ev); return true; }).catch(function(){ return false; }); }
+
+    drawAvatar(); selectTab('comms');
+    Promise.all([loadAgents(),loadCreatures(),loadFeed()]).then(function(res){
+      $('footMsg').textContent = (res[0]||res[1]) ? '↟ live link · synced' : 'C:\\STATION0 — offline';
+    });
+    setInterval(loadAgents, 6000); setInterval(loadCreatures, 10000); setInterval(loadFeed, 6000);
+  })();
+  </script>
+  <!-- TEMP screenshot hooks (remove later): ?call=ring / ?call=incall -->
+  <script>
+  (function(){
+    var cp = new URLSearchParams(location.search).get('call');
+    if(cp==='ring') setTimeout(function(){ window.StationCall && window.StationCall.ring({name:'ALEX'}); }, 1500);
+    if(cp==='incall') setTimeout(function(){
+      var a=document.getElementById('sc-incoming'); if(a)a.classList.add('sc-hidden');
+      var b=document.getElementById('sc-incall'); if(b)b.classList.remove('sc-hidden');
+      var c=document.getElementById('sc-cap'); if(c)c.textContent='take the south reactor before they dig in — say the word.';
+    }, 1500);
+  })();
+  </script>
+</body>
+</html>

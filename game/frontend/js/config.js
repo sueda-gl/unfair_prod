@@ -29,4 +29,5 @@ export const EXTRA_TILE_FILES = [
     'snow_tile_1', 'snow_tile_2', '9', '7',
     'earthgreem', 'earthivy', 'earthmushroom',
     'ivycorrect', 'mushroomcorrextc', 'earthtilecorrect',
+    'kawai', 'vibe1', 'vibe2',
 ];

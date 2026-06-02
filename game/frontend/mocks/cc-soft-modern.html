@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Command Center · Station Zero</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --base:        #f6f4fb;
+    --base-2:      #efebf7;
+    --panel:       #fcfbfe;
+    --panel-soft:  #f3f0fa;
+    --periwinkle:  #9aa7e8;
+    --periwinkle-soft: #e6e9fb;
+    --sage:        #a6cbb4;
+    --sage-soft:   #e4f0e9;
+    --clay:        #e0a48a;
+    --clay-soft:   #f6e6dd;
+    --ink:         #33384a;
+    --ink-soft:    #6b7187;
+    --ink-faint:   #9aa0b3;
+    --line:        #e8e4f1;
+    --line-soft:   #f0edf7;
+    --shadow-sm:   0 1px 2px rgba(51,56,74,.04), 0 2px 8px rgba(51,56,74,.05);
+    --shadow-md:   0 6px 18px rgba(51,56,74,.07), 0 1px 3px rgba(51,56,74,.05);
+    --shadow-lg:   0 18px 50px rgba(89,80,140,.14), 0 4px 14px rgba(51,56,74,.07);
+    --radius:      12px;
+    --radius-sm:   10px;
+    --radius-xs:   8px;
+    --display:     'Fraunces', Georgia, serif;
+    --body:        'Outfit', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: var(--body);
+    color: var(--ink);
+    background: var(--base);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* ============ THEMED FULL-PAGE BACKGROUND ============ */
+  .stage {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(1100px 700px at 18% 12%, #fdfbff 0%, rgba(253,251,255,0) 60%),
+      radial-gradient(900px 800px at 8% 88%, var(--sage-soft) 0%, rgba(228,240,233,0) 55%),
+      radial-gradient(1000px 700px at 70% 90%, var(--clay-soft) 0%, rgba(246,230,221,0) 50%),
+      linear-gradient(160deg, #f0edf9 0%, var(--base) 45%, #efe9f6 100%);
+  }
+
+  /* soft floating orbs */
+  .orb { position: absolute; border-radius: 50%; filter: blur(2px); opacity: .55; }
+  .orb.a { width: 420px; height: 420px; left: 6%;  top: 14%;
+           background: radial-gradient(circle at 35% 30%, #ffffff 0%, var(--periwinkle-soft) 55%, rgba(230,233,251,0) 72%); }
+  .orb.b { width: 320px; height: 320px; left: 28%; bottom: 8%;
+           background: radial-gradient(circle at 40% 35%, #ffffff 0%, var(--sage-soft) 55%, rgba(228,240,233,0) 72%); }
+  .orb.c { width: 240px; height: 240px; left: 40%; top: 30%;
+           background: radial-gradient(circle at 40% 35%, #ffffff 0%, var(--clay-soft) 55%, rgba(246,230,221,0) 72%); opacity:.45; }
+
+  /* faint planet/horizon emblem to nod at the space-civ theme */
+  .horizon {
+    position: absolute; left: -120px; bottom: -260px;
+    width: 760px; height: 760px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #ffffff 0%, #eef0fb 40%, #e3e7f7 70%, #dbe0f2 100%);
+    box-shadow: inset -30px -40px 80px rgba(154,167,232,.25), 0 30px 80px rgba(89,80,140,.10);
+    opacity:.8;
+  }
+  .ring {
+    position:absolute; left: 38%; top: 20%;
+    width: 260px; height: 260px; border-radius: 50%;
+    border: 1.5px dashed rgba(154,167,232,.35);
+    opacity:.5;
+  }
+
+  .stage-label {
+    position: absolute; left: 48px; top: 44px;
+    color: var(--ink-soft);
+  }
+  .stage-label .eyebrow {
+    font-size: 12px; letter-spacing: .28em; text-transform: uppercase;
+    color: var(--periwinkle); font-weight: 600;
+  }
+  .stage-label h1 {
+    font-family: var(--display); font-weight: 600; font-size: 40px;
+    letter-spacing: -.01em; color: var(--ink); margin-top: 6px;
+    font-optical-sizing: auto;
+  }
+  .stage-label p { margin-top: 8px; max-width: 360px; font-size: 14.5px; color: var(--ink-soft); line-height:1.55; }
+
+  /* ============ COMMAND CENTER PANEL ============ */
+  .cc {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: 420px;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow-lg);
+    display: flex; flex-direction: column;
+    z-index: 5;
+  }
+
+  /* --- HEADER --- */
+  .cc-header {
+    padding: 22px 24px 18px;
+    border-bottom: 1px solid var(--line-soft);
+    background: linear-gradient(180deg, #ffffff 0%, var(--panel) 100%);
+  }
+  .id-row { display: flex; align-items: center; gap: 14px; }
+  .avatar {
+    width: 52px; height: 52px; border-radius: 14px; flex: 0 0 auto;
+    background: linear-gradient(150deg, var(--periwinkle) 0%, #b3bcef 100%);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 14px rgba(154,167,232,.35), inset 0 1px 0 rgba(255,255,255,.5);
+    position: relative;
+  }
+  .avatar canvas { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 8px; }
+  .avatar .mono {
+    font-family: var(--display); font-weight: 600; font-size: 26px; color: #fff;
+    letter-spacing: -.02em;
+  }
+  .id-text { min-width: 0; }
+  .id-text .name {
+    font-family: var(--display); font-weight: 600; font-size: 23px; letter-spacing: -.01em;
+    color: var(--ink); line-height: 1.05; font-optical-sizing:auto;
+  }
+  .id-text .status { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 13px; color: var(--ink-soft); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 0 3px var(--sage-soft); }
+  .sep { color: var(--ink-faint); }
+  .held-pill {
+    margin-top: 14px; display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 13px; border-radius: 999px;
+    background: var(--periwinkle-soft); color: #5a64ad; font-weight: 600; font-size: 13px;
+  }
+  .held-pill b { font-weight: 700; color: #4953a3; }
+  .held-pill .ico { font-size: 13px; }
+
+  /* --- RESOURCES (always visible) --- */
+  .resources {
+    padding: 16px 24px 18px;
+    border-bottom: 1px solid var(--line-soft);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    background: var(--panel-soft);
+  }
+  .res-card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 11px 13px;
+    box-shadow: var(--shadow-sm);
+    display: flex; align-items: center; gap: 11px;
+  }
+  .res-ico {
+    width: 34px; height: 34px; border-radius: 9px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center; font-size: 16px;
+  }
+  .res-ico.food   { background: var(--sage-soft); }
+  .res-ico.energy { background: var(--clay-soft); }
+  .res-ico.mats   { background: var(--periwinkle-soft); }
+  .res-ico.create { background: #efe7f6; }
+  .res-meta .label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); font-weight: 600; }
+  .res-meta .val { font-family: var(--display); font-weight: 600; font-size: 19px; color: var(--ink); line-height: 1.1; font-optical-sizing:auto; }
+
+  /* --- TABS --- */
+  .tabs {
+    display: flex; gap: 4px; padding: 12px 18px 0;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--panel);
+  }
+  .tab {
+    appearance: none; border: none; background: none; cursor: pointer;
+    font-family: var(--body); font-size: 13.5px; font-weight: 600; color: var(--ink-soft);
+    padding: 9px 14px 13px; border-radius: 9px 9px 0 0; position: relative;
+    transition: color .18s ease;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.active { color: var(--ink); }
+  .tab.active::after {
+    content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2.5px;
+    background: var(--periwinkle); border-radius: 3px;
+  }
+
+  /* --- SCROLL BODY --- */
+  .cc-body { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
+  .cc-body::-webkit-scrollbar { width: 9px; }
+  .cc-body::-webkit-scrollbar-thumb { background: #e2ddee; border-radius: 9px; border: 3px solid var(--panel); }
+  .cc-body::-webkit-scrollbar-track { background: transparent; }
+
+  .pane { display: none; padding: 18px 24px 26px; animation: fade .28s ease; }
+  .pane.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .section-title {
+    font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--ink);
+    letter-spacing: -.01em; margin-bottom: 4px; display:flex; align-items:center; justify-content:space-between;
+  }
+  .section-title .count { font-family: var(--body); font-size: 12px; font-weight: 600; color: var(--ink-faint); }
+  .section-sub { font-size: 12.5px; color: var(--ink-soft); margin-bottom: 13px; }
+  .group + .group { margin-top: 24px; }
+
+  /* --- CREATURE CARDS --- */
+  .codex-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+  .crea {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 12px; box-shadow: var(--shadow-sm);
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .crea:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .crea .thumb {
+    width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-xs);
+    background: var(--panel-soft) center/68% no-repeat;
+    image-rendering: pixelated;
+    border: 1px solid var(--line-soft);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; margin-bottom: 9px;
+  }
+  .crea .thumb img { width: 78%; height: 78%; object-fit: contain; image-rendering: pixelated; }
+  .crea.dormant .thumb img { filter: grayscale(.7) opacity(.55); }
+  .crea .cname { font-weight: 600; font-size: 14px; color: var(--ink); line-height:1.2; }
+  .crea .tag {
+    margin-top: 6px; display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: capitalize;
+  }
+  .tag.agriculture { background: var(--sage-soft);       color: #4f7a60; }
+  .tag.military    { background: var(--clay-soft);       color: #b06a4d; }
+  .tag.industry    { background: #f0ead9;                color: #9a7b3c; }
+  .tag.science     { background: var(--periwinkle-soft); color: #5a64ad; }
+  .tag.default     { background: var(--panel-soft);      color: var(--ink-soft); }
+
+  /* --- COMMS --- */
+  .thread { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
+  .msg { max-width: 84%; }
+  .msg .who { font-size: 11px; font-weight: 600; letter-spacing:.04em; color: var(--ink-faint); margin: 0 4px 5px; text-transform: uppercase; }
+  .bubble {
+    padding: 11px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; color: var(--ink);
+    box-shadow: var(--shadow-sm);
+  }
+  .msg.alex { align-self: flex-start; }
+  .msg.alex .bubble { background: var(--panel); border: 1px solid var(--line); border-top-left-radius: 5px; }
+  .msg.you  { align-self: flex-end; }
+  .msg.you .who { text-align: right; }
+  .msg.you .bubble { background: var(--periwinkle); color: #fff; border-top-right-radius: 5px; box-shadow: 0 4px 12px rgba(154,167,232,.3); }
+  .stamp { font-size: 11px; color: var(--ink-faint); margin: 6px 4px 0; }
+  .msg.you .stamp { text-align: right; }
+
+  /* --- COMMS COMPOSER (pinned at bottom of comms pane) --- */
+  .composer { padding: 14px 20px 18px; border-top: 1px solid var(--line-soft); background: var(--panel); }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 11px; }
+  .chip {
+    appearance: none; cursor: pointer; font-family: var(--body); font-size: 12.5px; font-weight: 600;
+    color: #5a64ad; background: var(--periwinkle-soft); border: 1px solid transparent;
+    padding: 6px 12px; border-radius: 999px; transition: all .16s ease;
+  }
+  .chip:hover { background: #dadffb; border-color: #c7cdf3; }
+  .input-row {
+    display: flex; align-items: center; gap: 9px;
+    background: var(--panel-soft); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 6px 6px 16px;
+  }
+  .input-row:focus-within { border-color: var(--periwinkle); box-shadow: 0 0 0 3px var(--periwinkle-soft); }
+  .input-row input {
+    flex: 1; border: none; background: none; outline: none;
+    font-family: var(--body); font-size: 14px; color: var(--ink);
+  }
+  .input-row input::placeholder { color: var(--ink-faint); }
+  .send {
+    appearance: none; border: none; cursor: pointer; flex: 0 0 auto;
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--periwinkle); color: #fff; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 10px rgba(154,167,232,.4);
+    transition: transform .12s ease, background .16s ease;
+  }
+  .send:hover { background: #8a98e2; transform: scale(1.05); }
+  .send:active { transform: scale(.96); }
+
+  /* comms pane uses flex layout so composer pins to bottom */
+  #comms { display: flex; flex-direction: column; padding: 0; }
+  #comms.active { display: flex; }
+  #comms .thread-wrap { flex: 1 1 auto; overflow-y: auto; padding: 20px 24px 8px; }
+  #comms .thread-wrap::-webkit-scrollbar { width: 9px; }
+  #comms .thread-wrap::-webkit-scrollbar-thumb { background: #e2ddee; border-radius: 9px; border: 3px solid var(--panel); }
+
+  /* --- INTEL pane --- */
+  .intel-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 14px 16px; box-shadow: var(--shadow-sm); margin-bottom: 11px;
+  }
+  .intel-card .ic-head { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+  .intel-card .ic-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .intel-card h4 { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .intel-card p { font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+  .intel-meter { height: 7px; border-radius: 999px; background: var(--panel-soft); margin-top: 10px; overflow: hidden; }
+  .intel-meter span { display: block; height: 100%; border-radius: 999px; }
+
+  @media (max-width: 820px) {
+    .stage-label { left: 24px; top: 24px; }
+    .stage-label h1 { font-size: 30px; }
+    .cc { width: 100%; border-left: none; }
+  }
+</style>
+</head>
+<body>
+  <!-- THEMED BACKGROUND -->
+  <div class="stage" aria-hidden="true">
+    <div class="horizon"></div>
+    <div class="ring"></div>
+    <div class="orb a"></div>
+    <div class="orb b"></div>
+    <div class="orb c"></div>
+    <div class="stage-label">
+      <div class="eyebrow">Station Zero</div>
+      <h1>Command Center</h1>
+      <p>Your civilization, in calm command. ALEX coordinates territory, resources and creations while you set the course.</p>
+    </div>
+  </div>
+
+  <!-- COMMAND CENTER -->
+  <aside class="cc">
+    <!-- HEADER -->
+    <header class="cc-header">
+      <div class="id-row">
+        <div class="avatar" id="avatar"><span class="mono">A</span></div>
+        <div class="id-text">
+          <div class="name" id="alexName">ALEX</div>
+          <div class="status"><span class="dot"></span> online <span class="sep">·</span> commander</div>
+        </div>
+      </div>
+      <div class="held-pill"><span class="ico">◆</span> <b id="tiles">9</b> tiles held</div>
+    </header>
+
+    <!-- RESOURCES -->
+    <section class="resources" aria-label="Resources">
+      <div class="res-card"><div class="res-ico food">🌾</div><div class="res-meta"><div class="label">Food</div><div class="val" id="r-food">1101</div></div></div>
+      <div class="res-card"><div class="res-ico energy">⚡</div><div class="res-meta"><div class="label">Energy</div><div class="val" id="r-energy">53</div></div></div>
+      <div class="res-card"><div class="res-ico mats">⛏</div><div class="res-meta"><div class="label">Materials</div><div class="val" id="r-mats">220</div></div></div>
+      <div class="res-card"><div class="res-ico create">✦</div><div class="res-meta"><div class="label">Creation</div><div class="val" id="r-create">310</div></div></div>
+    </section>
+
+    <!-- TABS -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="comms" role="tab">Comms</button>
+      <button class="tab" data-tab="creatures" role="tab">Creatures</button>
+      <button class="tab" data-tab="intel" role="tab">Intel</button>
+    </nav>
+
+    <!-- BODY -->
+    <div class="cc-body">
+
+      <!-- COMMS PANE -->
+      <section class="pane active" id="comms" role="tabpanel">
+        <div class="thread-wrap">
+          <div class="thread">
+            <div class="msg alex">
+              <div class="who">ALEX</div>
+              <div class="bubble">Boss, took the mine at (2,6) — fixing our energy next.</div>
+              <div class="stamp">just now</div>
+            </div>
+            <div class="msg you">
+              <div class="who">You</div>
+              <div class="bubble">Good. Keep Verdant safe and don't poke Iron Pike yet.</div>
+              <div class="stamp">just now</div>
+            </div>
+            <div class="msg alex">
+              <div class="who">ALEX</div>
+              <div class="bubble">Understood. Holding the line and routing surplus food to expansion.</div>
+              <div class="stamp">just now</div>
+            </div>
+          </div>
+        </div>
+        <div class="composer">
+          <div class="chips">
+            <button class="chip">situation?</button>
+            <button class="chip">plan?</button>
+            <button class="chip">threats?</button>
+            <button class="chip">build up</button>
+          </div>
+          <div class="input-row">
+            <input type="text" placeholder="Message ALEX…" aria-label="Message ALEX" />
+            <button class="send" aria-label="Send">↑</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CREATURES PANE -->
+      <section class="pane" id="creatures" role="tabpanel">
+        <div class="group">
+          <div class="section-title">Yours <span class="count" id="yoursCount">1</span></div>
+          <div class="section-sub">Creations ALEX commands directly.</div>
+          <div class="codex-grid" id="yoursGrid"></div>
+        </div>
+        <div class="group">
+          <div class="section-title">Rivals <span class="count" id="rivalsCount">5</span></div>
+          <div class="section-sub">Everyone else on the map.</div>
+          <div class="codex-grid" id="rivalsGrid"></div>
+        </div>
+      </section>
+
+      <!-- INTEL PANE -->
+      <section class="pane" id="intel" role="tabpanel">
+        <div class="intel-card">
+          <div class="ic-head"><span class="ic-dot" style="background:var(--sage)"></span><h4>Expansion</h4></div>
+          <p>Holding 9 tiles. Food surplus supports a push toward the eastern ridge.</p>
+          <div class="intel-meter"><span style="width:62%;background:var(--sage)"></span></div>
+        </div>
+        <div class="intel-card">
+          <div class="ic-head"><span class="ic-dot" style="background:var(--clay)"></span><h4>Energy</h4></div>
+          <p>Reserves low at 53. New mine at (2,6) coming online to stabilize output.</p>
+          <div class="intel-meter"><span style="width:24%;background:var(--clay)"></span></div>
+        </div>
+        <div class="intel-card">
+          <div class="ic-head"><span class="ic-dot" style="background:var(--periwinkle)"></span><h4>Threats</h4></div>
+          <p>Iron Pike (military) is the nearest rival. No aggression detected — keeping distance advised.</p>
+          <div class="intel-meter"><span style="width:40%;background:var(--periwinkle)"></span></div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+<script>
+(function () {
+  // ---------- baked-in fallback ----------
+  var FALLBACK = {
+    alex: { display_name: 'ALEX', territory_count: 9, food: 1101, energy: 53, materials: 220, creation_power: 310 },
+    yours: [
+      { name: 'Verdant', domain: 'agriculture', sprite_url: '/generated/entity_b3479620-44e3-41f7-999b-5c40ce9f2f75.png' }
+    ],
+    rivals: [
+      { name: 'Bessie',      domain: 'agriculture', sprite_url: '/generated/entity_e6397da3-64ef-4620-a431-eb0593c17973.png' },
+      { name: 'Iron Pike',   domain: 'military',    sprite_url: '/generated/entity_a14c5116-7539-4513-a479-38f3b74db693.png' },
+      { name: 'BigForge',    domain: 'industry',    sprite_url: '/generated/entity_f81540b5-0706-4fbe-9422-342cb6e7bd29.png' },
+      { name: 'Lab',         domain: 'science',     sprite_url: '/generated/entity_0cfafc2e-0f2b-4476-b0fd-ce7790958e7f.png' },
+      { name: 'Green Crown', domain: 'agriculture', sprite_url: '/generated/entity_b3479620-44e3-41f7-999b-5c40ce9f2f75.png' }
+    ]
+  };
+
+  var KNOWN_DOMAINS = ['agriculture', 'military', 'industry', 'science'];
+
+  function fmt(n) {
+    if (n === null || n === undefined || isNaN(n)) return '—';
+    return Number(n).toLocaleString('en-US');
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function renderAlex(a) {
+    document.getElementById('alexName').textContent = a.display_name || 'ALEX';
+    document.getElementById('tiles').textContent = fmt(a.territory_count);
+    document.getElementById('r-food').textContent = fmt(a.food);
+    document.getElementById('r-energy').textContent = fmt(a.energy);
+    document.getElementById('r-mats').textContent = fmt(a.materials);
+    document.getElementById('r-create').textContent = fmt(a.creation_power);
+  }
+
+  function card(c) {
+    var domain = (c.domain || '').toLowerCase();
+    var tagClass = KNOWN_DOMAINS.indexOf(domain) >= 0 ? domain : 'default';
+    var dormant = c.dormant ? ' dormant' : '';
+    var img = c.sprite_url ? '<img src="' + esc(c.sprite_url) + '" alt="' + esc(c.name) + '" loading="lazy" />' : '';
+    return '<div class="crea' + dormant + '">' +
+             '<div class="thumb">' + img + '</div>' +
+             '<div class="cname">' + esc(c.name || 'Unknown') + '</div>' +
+             '<span class="tag ' + tagClass + '">' + esc(c.domain || 'unknown') + '</span>' +
+           '</div>';
+  }
+
+  function renderCreatures(yours, rivals) {
+    document.getElementById('yoursGrid').innerHTML = yours.map(card).join('') ||
+      '<div class="section-sub">No creations yet.</div>';
+    document.getElementById('rivalsGrid').innerHTML = rivals.map(card).join('') ||
+      '<div class="section-sub">No rivals detected.</div>';
+    document.getElementById('yoursCount').textContent = yours.length;
+    document.getElementById('rivalsCount').textContent = rivals.length;
+  }
+
+  // ---------- live data with graceful fallback ----------
+  function loadAgents() {
+    return fetch('/api/map/agents').then(function (r) {
+      if (!r.ok) throw 0; return r.json();
+    }).then(function (data) {
+      var list = Array.isArray(data) ? data : (data.agents || data.items || []);
+      var alex = null;
+      for (var i = 0; i < list.length; i++) { if (list[i] && list[i].id === 'alex') { alex = list[i]; break; } }
+      if (!alex) throw 0;
+      renderAlex(alex);
+    }).catch(function () { renderAlex(FALLBACK.alex); });
+  }
+
+  function loadEntities() {
+    return fetch('/api/map/entities').then(function (r) {
+      if (!r.ok) throw 0; return r.json();
+    }).then(function (data) {
+      var list = Array.isArray(data) ? data : (data.entities || data.items || []);
+      if (!list.length) throw 0;
+      var yours = [], rivals = [];
+      list.forEach(function (e) {
+        var c = { name: e.name, domain: e.domain, sprite_url: e.sprite_url, dormant: e.dormant };
+        if (e.owner_id === 'alex') yours.push(c); else rivals.push(c);
+      });
+      renderCreatures(yours, rivals);
+    }).catch(function () { renderCreatures(FALLBACK.yours, FALLBACK.rivals); });
+  }
+
+  // render fallback immediately so it never looks empty, then try live
+  renderCreatures(FALLBACK.yours, FALLBACK.rivals);
+  loadAgents();
+  loadEntities();
+
+  // ---------- avatar: draw ONE frame of the 16-frame fox sheet onto a tiny canvas ----------
+  // (Optional flourish — falls back silently to the clean "A" monogram if the sheet is missing.)
+  (function () {
+    var sheet = new Image();
+    sheet.onload = function () {
+      try {
+        var frames = 16;
+        var fw = sheet.width / frames;       // assume horizontal strip
+        var fh = sheet.height;
+        if (!isFinite(fw) || fw < 1) return;
+        var c = document.createElement('canvas');
+        c.width = fw; c.height = fh;
+        var ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sheet, 0, 0, fw, fh, 0, 0, fw, fh); // first frame only
+        var av = document.getElementById('avatar');
+        av.innerHTML = '';
+        av.appendChild(c);
+      } catch (e) { /* keep monogram */ }
+    };
+    sheet.onerror = function () { /* keep monogram */ };
+    sheet.src = '/tiles/media-08f5fa89.png';
+  })();
+
+  // ---------- tabs ----------
+  var tabs = document.querySelectorAll('.tab');
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      tabs.forEach(function (x) { x.classList.remove('active'); });
+      t.classList.add('active');
+      var id = t.getAttribute('data-tab');
+      document.querySelectorAll('.pane').forEach(function (p) {
+        p.classList.toggle('active', p.id === id);
+      });
+    });
+  });
+
+  // ---------- chips fill input (visual only) ----------
+  var input = document.querySelector('.input-row input');
+  document.querySelectorAll('.chip').forEach(function (chip) {
+    chip.addEventListener('click', function () { input.value = chip.textContent; input.focus(); });
+  });
+})();
+</script>
+</body>
+</html>

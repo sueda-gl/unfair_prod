@@ -22,6 +22,7 @@ export function broadcastTileUpdate(tile: {
   q: number;
   r: number;
   terrain: string;
+  affinity?: string;
   owner_id: string | null;
   owner_name: string | null;
   fortification: number;
@@ -58,6 +59,25 @@ export function broadcastAgentJoined(agent: { id: string; display_name: string }
 export function broadcastMapExpanded() {
   broadcastEvent({
     type: 'map_expanded',
+  });
+}
+
+// Broadcast a newly created entity (agent-authored creature/structure)
+export function broadcastEntityCreated(entity: {
+  id: number;
+  owner_id: string | null;
+  owner_name?: string | null;
+  q: number;
+  r: number;
+  name: string;
+  kind?: string;
+  sprite_url: string;
+  produces_food?: number;
+  produces_metal?: number;
+}) {
+  broadcastEvent({
+    type: 'entity_created',
+    entity,
   });
 }
 

@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Star Chronicle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Spectral:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --backdrop: #15110b;
+    --panel: #241c12;
+    --panel-2: #2c2316;
+    --panel-3: #322817;
+    --cream: #e8dcc0;
+    --cream-dim: #b8ac90;
+    --cream-faint: #847b62;
+    --sepia: #b07a3c;
+    --oxblood: #8c4a3a;
+    --sage: #6e7d52;
+    --gold: #caa45a;
+    --rule: #4a3c25;
+    --rule-soft: #3a2f1d;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--backdrop);
+    color: var(--cream);
+    font-family: 'Spectral', Georgia, serif;
+    overflow: hidden;
+  }
+
+  /* ---------- Starfield (muted, no glow) ---------- */
+  .sky {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(circle at 18% 28%, rgba(176,122,60,0.05), transparent 40%),
+      radial-gradient(circle at 72% 64%, rgba(110,125,82,0.04), transparent 45%),
+      linear-gradient(160deg, #0f0c08 0%, #15110b 55%, #1a140c 100%);
+    z-index: 0;
+  }
+  .stars, .stars2, .stars3 {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .stars {
+    background-image:
+      radial-gradient(1px 1px at 12% 18%, #d8cba8 50%, transparent 51%),
+      radial-gradient(1px 1px at 24% 72%, #c2b48f 50%, transparent 51%),
+      radial-gradient(1px 1px at 38% 34%, #e8dcc0 50%, transparent 51%),
+      radial-gradient(1px 1px at 47% 88%, #b8ac90 50%, transparent 51%),
+      radial-gradient(1px 1px at 58% 12%, #d8cba8 50%, transparent 51%),
+      radial-gradient(1px 1px at 64% 56%, #c2b48f 50%, transparent 51%),
+      radial-gradient(1px 1px at 71% 24%, #e8dcc0 50%, transparent 51%),
+      radial-gradient(1px 1px at 83% 78%, #b8ac90 50%, transparent 51%),
+      radial-gradient(1px 1px at 91% 42%, #d8cba8 50%, transparent 51%),
+      radial-gradient(1px 1px at 8% 60%, #c2b48f 50%, transparent 51%);
+    opacity: 0.5;
+  }
+  .stars2 {
+    background-image:
+      radial-gradient(1px 1px at 30% 20%, #9c8f6e 50%, transparent 51%),
+      radial-gradient(1px 1px at 52% 48%, #847b62 50%, transparent 51%),
+      radial-gradient(1px 1px at 78% 14%, #9c8f6e 50%, transparent 51%),
+      radial-gradient(1px 1px at 16% 84%, #847b62 50%, transparent 51%),
+      radial-gradient(1px 1px at 88% 66%, #9c8f6e 50%, transparent 51%),
+      radial-gradient(1px 1px at 42% 76%, #847b62 50%, transparent 51%);
+    opacity: 0.35;
+  }
+  .stars3 {
+    background-image:
+      radial-gradient(2px 2px at 22% 40%, #caa45a 50%, transparent 51%),
+      radial-gradient(2px 2px at 68% 30%, #b07a3c 50%, transparent 51%),
+      radial-gradient(2px 2px at 85% 88%, #caa45a 50%, transparent 51%);
+    opacity: 0.28;
+  }
+
+  /* ---------- Panel ---------- */
+  .panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 440px;
+    height: 100vh;
+    z-index: 10;
+    background:
+      /* faint paper noise */
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 2px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.025) 0px, rgba(0,0,0,0.025) 1px, transparent 1px, transparent 3px),
+      radial-gradient(ellipse at 50% 0%, rgba(176,122,60,0.06), transparent 60%),
+      radial-gradient(ellipse at 30% 100%, rgba(0,0,0,0.35), transparent 55%),
+      var(--panel);
+    border-left: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    color: var(--cream);
+  }
+  /* aged leather edge */
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 70px rgba(0,0,0,0.45), inset 3px 0 0 rgba(202,164,90,0.07);
+  }
+
+  .scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 22px 24px 28px;
+    position: relative;
+    z-index: 2;
+  }
+  .scroll::-webkit-scrollbar { width: 9px; }
+  .scroll::-webkit-scrollbar-track { background: var(--panel); }
+  .scroll::-webkit-scrollbar-thumb {
+    background: var(--rule);
+    border: 2px solid var(--panel);
+    border-radius: 0;
+  }
+  .scroll::-webkit-scrollbar-thumb:hover { background: var(--sepia); }
+
+  /* ---------- Decorative rules ---------- */
+  .double-rule {
+    border: 0;
+    height: 4px;
+    margin: 18px 0;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    background: transparent;
+  }
+  .ornament {
+    text-align: center;
+    color: var(--sepia);
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 15px;
+    letter-spacing: 3px;
+    margin: 4px 0 14px;
+    user-select: none;
+  }
+  .ornament::before, .ornament::after {
+    content: "";
+    display: inline-block;
+    width: 54px;
+    height: 1px;
+    background: var(--rule);
+    vertical-align: middle;
+    margin: 0 12px;
+  }
+
+  .section-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  /* ---------- Header ---------- */
+  .header { position: relative; z-index: 2; }
+  .chronicle-mark {
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--cream-faint);
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .header-row {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .avatar {
+    width: 64px;
+    height: 64px;
+    flex: 0 0 64px;
+    background:
+      repeating-linear-gradient(45deg, rgba(0,0,0,0.18) 0 4px, transparent 4px 8px),
+      linear-gradient(150deg, var(--sepia), var(--oxblood));
+    border: 1px solid var(--rule);
+    position: relative;
+    image-rendering: pixelated;
+  }
+  .avatar::after {
+    content: "A";
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 700;
+    font-size: 34px;
+    color: var(--cream);
+  }
+  .agent-name {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 700;
+    font-size: 34px;
+    line-height: 1;
+    color: var(--cream);
+    letter-spacing: 1px;
+  }
+  .agent-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: var(--cream-dim);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--sage);
+    display: inline-block;
+  }
+  .agent-sub .sep { color: var(--rule); }
+  .agent-sub .role { font-style: italic; color: var(--sepia); }
+  .tiles-held {
+    margin-top: 9px;
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+    font-size: 15px;
+    color: var(--cream-dim);
+  }
+  .tiles-held b {
+    font-style: normal;
+    color: var(--gold);
+    font-weight: 600;
+  }
+
+  /* ---------- Resources / Ledger gauges ---------- */
+  .res-list { display: flex; flex-direction: column; gap: 13px; }
+  .res {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    gap: 4px 0;
+    align-items: baseline;
+  }
+  .res-label {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 1.5px;
+    color: var(--cream);
+  }
+  .res-val {
+    font-family: 'Spectral', serif;
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+    color: var(--cream-dim);
+    text-align: right;
+  }
+  .res-val .unit { font-size: 11px; color: var(--cream-faint); font-style: italic; }
+  .res-track {
+    grid-column: 1 / -1;
+    height: 9px;
+    margin-top: 3px;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.22) 0 1px, transparent 1px 9px),
+      var(--panel-3);
+    border: 1px solid var(--rule);
+    position: relative;
+    overflow: hidden;
+  }
+  .res-fill {
+    height: 100%;
+    width: 0;
+    background-image: repeating-linear-gradient(90deg, rgba(0,0,0,0.10) 0 6px, transparent 6px 12px);
+    transition: width 0.9s ease;
+  }
+  .res.low .res-label::after {
+    content: "low";
+    margin-left: 8px;
+    font-family: 'Spectral', serif;
+    font-style: italic;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--oxblood);
+    text-transform: uppercase;
+    border: 1px solid var(--oxblood);
+    padding: 0 5px;
+    border-radius: 2px;
+    vertical-align: middle;
+  }
+  .fill-food { background-color: var(--sage); }
+  .fill-energy { background-color: var(--oxblood); }
+  .fill-materials { background-color: var(--sepia); }
+  .fill-creation { background-color: var(--gold); }
+
+  /* ---------- Tabs ---------- */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 16px;
+  }
+  .tab {
+    flex: 1;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--cream-faint);
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 10px 4px 9px;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .tab:hover { color: var(--cream-dim); }
+  .tab.active {
+    color: var(--gold);
+    border-bottom-color: var(--sepia);
+  }
+  .tab-panel { display: none; animation: fade 0.3s ease; }
+  .tab-panel.active { display: block; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ---------- Comms ---------- */
+  .thread { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+  .msg { max-width: 86%; }
+  .msg .who {
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+    font-size: 12px;
+    letter-spacing: 1px;
+    margin-bottom: 3px;
+  }
+  .msg.you { align-self: flex-end; text-align: right; }
+  .msg.you .who { color: var(--gold); }
+  .msg.alex .who { color: var(--sepia); }
+  .bubble {
+    font-family: 'Spectral', serif;
+    font-size: 14px;
+    line-height: 1.45;
+    padding: 9px 12px;
+    border: 1px solid var(--rule);
+    background: var(--panel-2);
+    color: var(--cream);
+  }
+  .msg.you .bubble { background: var(--panel-3); border-color: var(--rule); }
+  .compose {
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid var(--rule-soft);
+    padding-top: 14px;
+  }
+  .compose input {
+    flex: 1;
+    background: var(--backdrop);
+    border: 1px solid var(--rule);
+    color: var(--cream);
+    font-family: 'Spectral', serif;
+    font-size: 14px;
+    padding: 9px 11px;
+    outline: none;
+  }
+  .compose input::placeholder { color: var(--cream-faint); font-style: italic; }
+  .compose input:focus { border-color: var(--sepia); }
+  .send-btn {
+    background: var(--oxblood);
+    border: 1px solid var(--oxblood);
+    color: var(--cream);
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 0 16px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .send-btn:hover { background: #9c5343; }
+
+  /* ---------- Intel ---------- */
+  .ledger { display: flex; flex-direction: column; }
+  .ledger-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 11px 2px;
+    border-bottom: 1px dotted var(--rule);
+  }
+  .ledger-row:last-child { border-bottom: 0; }
+  .ledger-k {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 16px;
+    letter-spacing: 1px;
+    color: var(--cream);
+  }
+  .ledger-k .glyph { color: var(--sepia); margin-right: 8px; font-style: italic; }
+  .ledger-v {
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+    color: var(--gold);
+    font-weight: 500;
+  }
+  .ledger-v small { color: var(--cream-faint); font-style: italic; font-weight: 400; }
+
+  /* ---------- Codex ---------- */
+  .codex-group { margin-bottom: 18px; }
+  .codex-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .codex-head .count {
+    font-family: 'Spectral', serif;
+    font-style: italic;
+    font-size: 12px;
+    color: var(--cream-faint);
+  }
+  .codex-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .card {
+    border: 1px solid var(--rule);
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(176,122,60,0.07), transparent 70%),
+      var(--panel-2);
+    padding: 12px 10px 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .card:hover { border-color: var(--sepia); transform: translateY(-2px); }
+  .card.dormant { opacity: 0.62; }
+  .sprite-frame {
+    width: 84px;
+    height: 84px;
+    border: 1px solid var(--rule-soft);
+    background:
+      repeating-conic-gradient(rgba(0,0,0,0.10) 0% 25%, transparent 0% 50%) 0 / 16px 16px,
+      var(--panel-3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 9px;
+    overflow: hidden;
+  }
+  .sprite-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+  .card-name {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: 17px;
+    line-height: 1.1;
+    color: var(--cream);
+  }
+  .card-name .sleep {
+    display: block;
+    font-size: 10px;
+    font-style: italic;
+    letter-spacing: 1px;
+    color: var(--cream-faint);
+    font-family: 'Spectral', serif;
+    font-weight: 400;
+    margin-top: 2px;
+  }
+  .domain-tag {
+    margin-top: 7px;
+    font-family: 'Spectral', serif;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border: 1px solid var(--rule);
+    color: var(--cream-dim);
+    border-radius: 2px;
+  }
+  .domain-tag.agriculture { color: var(--sage); border-color: rgba(110,125,82,0.6); }
+  .domain-tag.military { color: var(--oxblood); border-color: rgba(140,74,58,0.6); }
+  .domain-tag.industry { color: var(--sepia); border-color: rgba(176,122,60,0.6); }
+  .domain-tag.science { color: var(--gold); border-color: rgba(202,164,90,0.6); }
+
+  .codex-empty {
+    font-family: 'Spectral', serif;
+    font-style: italic;
+    font-size: 13px;
+    color: var(--cream-faint);
+    padding: 14px 0;
+    text-align: center;
+    border: 1px dashed var(--rule);
+  }
+
+  .footnote {
+    margin-top: 8px;
+    text-align: center;
+    font-family: 'Spectral', serif;
+    font-style: italic;
+    font-size: 11px;
+    color: var(--cream-faint);
+    letter-spacing: 0.5px;
+  }
+  .footnote .live { color: var(--sage); }
+  .footnote .fallback { color: var(--oxblood); }
+</style>
+</head>
+<body>
+  <div class="sky"></div>
+  <div class="stars"></div>
+  <div class="stars2"></div>
+  <div class="stars3"></div>
+
+  <aside class="panel">
+    <div class="scroll">
+
+      <!-- HEADER -->
+      <header class="header">
+        <div class="chronicle-mark">~ The Star Chronicle ~</div>
+        <div class="header-row">
+          <div class="avatar"></div>
+          <div>
+            <div class="agent-name" id="agentName">Alex</div>
+            <div class="agent-sub">
+              <span class="status-dot"></span>
+              <span>online</span>
+              <span class="sep">·</span>
+              <span class="role">commander</span>
+            </div>
+            <div class="tiles-held"><b id="tilesHeld">10</b> tiles held across the reach</div>
+          </div>
+        </div>
+      </header>
+
+      <hr class="double-rule" />
+
+      <!-- RESOURCES -->
+      <div class="section-title">Stores of the Realm</div>
+      <div class="ornament">❦</div>
+      <div class="res-list" id="resList">
+        <!-- filled by JS -->
+      </div>
+
+      <hr class="double-rule" />
+
+      <!-- TABS -->
+      <nav class="tabs">
+        <button class="tab active" data-tab="comms">Comms</button>
+        <button class="tab" data-tab="intel">Intel</button>
+        <button class="tab" data-tab="codex">Codex</button>
+      </nav>
+
+      <!-- COMMS -->
+      <section class="tab-panel active" id="comms">
+        <div class="thread" id="thread">
+          <div class="msg alex">
+            <div class="who">Alex</div>
+            <div class="bubble">The eastern ridge yields well this cycle, but our reserves of energy run thin. We ought not press the frontier yet.</div>
+          </div>
+          <div class="msg you">
+            <div class="who">You</div>
+            <div class="bubble">Agreed. Let us route the foundry's surplus into the cells before the next expansion.</div>
+          </div>
+          <div class="msg alex">
+            <div class="who">Alex</div>
+            <div class="bubble">Noted in the chronicle. Verdant stands ready when you give the word.</div>
+          </div>
+        </div>
+        <form class="compose" id="composeForm">
+          <input type="text" id="composeInput" placeholder="Inscribe a message to Alex…" autocomplete="off" />
+          <button type="submit" class="send-btn">Send</button>
+        </form>
+      </section>
+
+      <!-- INTEL -->
+      <section class="tab-panel" id="intel">
+        <div class="section-title" style="margin-bottom:6px;">Holdings of the Commander</div>
+        <div class="ornament">✦</div>
+        <div class="ledger" id="ledger">
+          <!-- filled by JS -->
+        </div>
+      </section>
+
+      <!-- CODEX -->
+      <section class="tab-panel" id="codex">
+        <div class="codex-group">
+          <div class="codex-head">
+            <div class="section-title">Your Foundry</div>
+            <div class="count" id="ownCount"></div>
+          </div>
+          <div class="codex-grid" id="ownGrid"></div>
+        </div>
+        <hr class="double-rule" />
+        <div class="codex-group" style="margin-bottom:4px;">
+          <div class="codex-head">
+            <div class="section-title">Rival Creations</div>
+            <div class="count" id="rivalCount"></div>
+          </div>
+          <div class="codex-grid" id="rivalGrid"></div>
+        </div>
+      </section>
+
+      <div class="footnote" id="footnote">consulting the archives…</div>
+
+    </div>
+  </aside>
+
+<script>
+(function () {
+  "use strict";
+
+  var PLACEHOLDER =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" shape-rendering="crispEdges">' +
+      '<rect width="48" height="48" fill="#322817"/>' +
+      '<rect x="14" y="10" width="20" height="20" fill="#6e7d52"/>' +
+      '<rect x="18" y="30" width="12" height="10" fill="#b07a3c"/>' +
+      '<rect x="18" y="16" width="4" height="4" fill="#15110b"/>' +
+      '<rect x="26" y="16" width="4" height="4" fill="#15110b"/>' +
+      '</svg>'
+    );
+
+  // ---- Baked-in fallback (keeps the chronicle complete if fetch fails) ----
+  var SAMPLE_AGENT = {
+    id: "alex", display_name: "Alex", territory_count: 10,
+    food: 1025, energy: 53, materials: 420, creation_power: 380
+  };
+  var SAMPLE_ENTITIES = [
+    { owner_id: "alex", name: "Verdant", domain: "agriculture", sprite_url: PLACEHOLDER, dormant: 0 },
+    { owner_id: "suclaw", name: "Bessie", domain: "agriculture", sprite_url: PLACEHOLDER, dormant: 0 },
+    { owner_id: "hexwitch", name: "Iron Pike", domain: "military", sprite_url: PLACEHOLDER, dormant: 1 },
+    { owner_id: "voidnav", name: "BigForge", domain: "industry", sprite_url: PLACEHOLDER, dormant: 0 }
+  ];
+
+  // The four canonical resources, with muted palette fills.
+  var RES_DEFS = [
+    { key: "food",           label: "Food",      cls: "fill-food",      cap: 3000 },
+    { key: "energy",         label: "Energy",    cls: "fill-energy",    cap: 300  },
+    { key: "materials",      label: "Materials", cls: "fill-materials", cap: 6000 },
+    { key: "creation_power", label: "Creation",  cls: "fill-creation",  cap: 2000 }
+  ];
+  var LOW_THRESHOLDS = { food: 200, energy: 80, materials: 300, creation_power: 200 };
+
+  function fmt(n) {
+    if (n === null || n === undefined || isNaN(n)) return "—";
+    return Number(n).toLocaleString("en-US");
+  }
+  function pct(v, cap) {
+    var p = (Number(v) / cap) * 100;
+    if (!isFinite(p)) p = 0;
+    return Math.max(4, Math.min(100, p));
+  }
+
+  function renderResources(agent) {
+    var host = document.getElementById("resList");
+    host.innerHTML = "";
+    RES_DEFS.forEach(function (def) {
+      var val = agent[def.key];
+      var low = (def.key in LOW_THRESHOLDS) && Number(val) <= LOW_THRESHOLDS[def.key];
+      var row = document.createElement("div");
+      row.className = "res" + (low ? " low" : "");
+      row.innerHTML =
+        '<div class="res-label">' + def.label + '</div>' +
+        '<div class="res-val">' + fmt(val) + ' <span class="unit">u</span></div>' +
+        '<div class="res-track"><div class="res-fill ' + def.cls + '"></div></div>';
+      host.appendChild(row);
+      var fill = row.querySelector(".res-fill");
+      // animate in
+      requestAnimationFrame(function () {
+        fill.style.width = pct(val, def.cap) + "%";
+      });
+    });
+  }
+
+  function renderIntel(agent) {
+    var ledger = document.getElementById("ledger");
+    var rows = [
+      { glyph: "▲", k: "Territory", v: fmt(agent.territory_count), u: "tiles" },
+      { glyph: "❦", k: "Food",      v: fmt(agent.food),            u: "units" },
+      { glyph: "◇", k: "Energy",    v: fmt(agent.energy),          u: "units" },
+      { glyph: "▣", k: "Materials", v: fmt(agent.materials),       u: "units" },
+      { glyph: "✦", k: "Creation",  v: fmt(agent.creation_power),  u: "power" }
+    ];
+    ledger.innerHTML = rows.map(function (r) {
+      return '<div class="ledger-row">' +
+        '<div class="ledger-k"><span class="glyph">' + r.glyph + '</span>' + r.k + '</div>' +
+        '<div class="ledger-v">' + r.v + ' <small>' + r.u + '</small></div>' +
+        '</div>';
+    }).join("");
+  }
+
+  function makeCard(e) {
+    var dom = (e.domain || "").toLowerCase();
+    var dormant = Number(e.dormant) === 1;
+    var card = document.createElement("div");
+    card.className = "card" + (dormant ? " dormant" : "");
+    var img = document.createElement("img");
+    img.alt = e.name || "creature";
+    img.src = e.sprite_url || PLACEHOLDER;
+    img.onerror = function () { this.onerror = null; this.src = PLACEHOLDER; };
+    var frame = document.createElement("div");
+    frame.className = "sprite-frame";
+    frame.appendChild(img);
+    var name = document.createElement("div");
+    name.className = "card-name";
+    name.innerHTML = (e.name || "Unknown") +
+      (dormant ? '<span class="sleep">dormant</span>' : "");
+    card.appendChild(frame);
+    card.appendChild(name);
+    if (dom) {
+      var tag = document.createElement("div");
+      tag.className = "domain-tag " + dom;
+      tag.textContent = e.domain;
+      card.appendChild(tag);
+    }
+    return card;
+  }
+
+  function renderCodex(entities) {
+    var own = entities.filter(function (e) { return e.owner_id === "alex"; });
+    var rivals = entities.filter(function (e) { return e.owner_id !== "alex"; });
+
+    var ownGrid = document.getElementById("ownGrid");
+    var rivalGrid = document.getElementById("rivalGrid");
+    ownGrid.innerHTML = "";
+    rivalGrid.innerHTML = "";
+
+    document.getElementById("ownCount").textContent =
+      own.length + (own.length === 1 ? " entry" : " entries");
+    document.getElementById("rivalCount").textContent =
+      rivals.length + (rivals.length === 1 ? " entry" : " entries");
+
+    if (own.length === 0) {
+      ownGrid.innerHTML = '<div class="codex-empty" style="grid-column:1/-1;">The foundry stands empty. No creations yet bear your mark.</div>';
+    } else {
+      own.forEach(function (e) { ownGrid.appendChild(makeCard(e)); });
+    }
+    if (rivals.length === 0) {
+      rivalGrid.innerHTML = '<div class="codex-empty" style="grid-column:1/-1;">No rival creations recorded in this reach.</div>';
+    } else {
+      rivals.forEach(function (e) { rivalGrid.appendChild(makeCard(e)); });
+    }
+  }
+
+  function renderAll(agent, entities, live) {
+    document.getElementById("agentName").textContent = agent.display_name || "Alex";
+    document.getElementById("tilesHeld").textContent = fmt(agent.territory_count);
+    renderResources(agent);
+    renderIntel(agent);
+    renderCodex(entities);
+    var fn = document.getElementById("footnote");
+    fn.innerHTML = live
+      ? 'transcribed from the living archive · <span class="live">live</span>'
+      : 'the archive could not be reached · <span class="fallback">consulting the bound copy</span>';
+  }
+
+  function getJSON(url) {
+    return fetch(url, { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+
+  function boot() {
+    Promise.all([
+      getJSON("/api/map/agents"),
+      getJSON("/api/map/entities")
+    ]).then(function (res) {
+      var agents = res[0], entities = res[1];
+      var alex = (agents || []).filter(function (a) { return a.id === "alex"; })[0];
+      if (!alex) throw new Error("no alex");
+      if (!Array.isArray(entities)) throw new Error("bad entities");
+      renderAll(alex, entities, true);
+    }).catch(function () {
+      renderAll(SAMPLE_AGENT, SAMPLE_ENTITIES, false);
+    });
+  }
+
+  // ---- Tabs ----
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".tab").forEach(function (b) { b.classList.remove("active"); });
+      document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  // ---- Compose (local echo) ----
+  document.getElementById("composeForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var input = document.getElementById("composeInput");
+    var txt = input.value.trim();
+    if (!txt) return;
+    var thread = document.getElementById("thread");
+    var msg = document.createElement("div");
+    msg.className = "msg you";
+    msg.innerHTML = '<div class="who">You</div><div class="bubble"></div>';
+    msg.querySelector(".bubble").textContent = txt;
+    thread.appendChild(msg);
+    input.value = "";
+    thread.scrollIntoView(false);
+    msg.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>

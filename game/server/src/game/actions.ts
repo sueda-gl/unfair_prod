@@ -9,6 +9,7 @@ import type {
 import { GAME_CONSTANTS } from '../types.js';
 import { broadcastTileUpdate, broadcastGameEvent } from './broadcast.js';
 import { notifyAttackIncoming } from '../webhooks/notify.js';
+import { nearestOwnedTile, crossedCivs, hasOverflight } from './overflight.js';
 
 // =============================================================================
 // HELPER FUNCTIONS
@@ -96,6 +97,7 @@ function getTileAndBroadcast(q: number, r: number) {
       q: tile.q,
       r: tile.r,
       terrain: tile.owner_id ? tile.terrain : 'unknown',
+      affinity: tile.owner_id ? tile.affinity : 'unknown',
       owner_id: tile.owner_id,
       owner_name: tile.owner_name,
       fortification: tile.fortification,
@@ -197,15 +199,29 @@ export function declareAttack(agent: Agent, targetQ: number, targetR: number, co
     return { success: false, message: 'Cannot attack your own tile' };
   }
   
-  // Check if agent has adjacent territory
-  if (!hasAdjacentTerritory(agent.id, targetQ, targetR)) {
-    return { success: false, message: 'You must attack from an adjacent tile you own' };
-  }
-  
   // Get defender
   const defender = getAgent(targetTile.owner_id);
   if (!defender) {
     return { success: false, message: 'Defender not found' };
+  }
+
+  // Logistics, not borders (Civ-style): strike any civ you've met, but the
+  // strike must reach them. Launch from your nearest territory; if the flight
+  // path crosses a THIRD civ's airspace, you need their overflight clearance
+  // first (decorative colonies are free to overfly).
+  const launch = nearestOwnedTile(agent.id, targetQ, targetR);
+  if (!launch) {
+    return { success: false, message: 'You hold no territory to launch a strike from' };
+  }
+  const crossed = crossedCivs(launch, targetQ, targetR, agent.id, defender.id);
+  const missing = crossed.filter((cid) => !hasOverflight(cid, agent.id));
+  if (missing.length > 0) {
+    const names = missing.map((cid) => getAgent(cid)?.display_name || cid);
+    return {
+      success: false,
+      message: `Strike on (${targetQ}, ${targetR}) would cross ${names.join(', ')} airspace. Secure overflight clearance first.`,
+      data: { needs_overflight: names, needs_overflight_ids: missing },
+    };
   }
   
   // Calculate when attack resolves (next tick or 2 hours from now)
@@ -236,6 +252,7 @@ export function declareAttack(agent: Agent, targetQ: number, targetR: number, co
         defender: defender.display_name,
         defender_id: defender.id,
         tile: { q: targetQ, r: targetR },
+        launch: { q: launch.q, r: launch.r },
         resolves_at: resolvesAt,
       });
   });

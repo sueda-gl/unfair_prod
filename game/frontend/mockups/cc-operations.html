@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station Zero — Command Center / Operations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --backdrop: #0b0c10;
+    --panel:    #14161c;
+    --panel-2:  #171a21;
+    --hair:     #262a33;
+    --hair-soft:#1e222a;
+    --ink:      #d7dae0;
+    --ink-dim:  #9197a1;
+    --ink-mute: #5f6571;
+    --sage:     #9bb38a;
+    --sage-dim: #6f8364;
+
+    /* muted resource hues — flat, no glow */
+    --food:     #8a9d6b;
+    --energy:   #c08a55;
+    --materials:#7f8a9b;
+    --creation: #9a7f9b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--backdrop);
+    color: var(--ink);
+    font-family: 'JetBrains Mono', monospace;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* ---------- Starfield ---------- */
+  .starfield {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(1px 1px at 12% 22%,  #3a3f49, transparent),
+      radial-gradient(1px 1px at 28% 64%,  #2f343d, transparent),
+      radial-gradient(1px 1px at 41% 13%,  #444a55, transparent),
+      radial-gradient(1px 1px at 55% 48%,  #2b2f38, transparent),
+      radial-gradient(1px 1px at 67% 80%,  #3a3f49, transparent),
+      radial-gradient(2px 2px at 73% 30%,  #4a505c, transparent),
+      radial-gradient(1px 1px at 8%  88%,  #353a43, transparent),
+      radial-gradient(1px 1px at 88% 58%,  #2f343d, transparent),
+      radial-gradient(1px 1px at 35% 90%,  #3a3f49, transparent),
+      radial-gradient(1px 1px at 19% 45%,  #2b2f38, transparent),
+      radial-gradient(2px 2px at 49% 72%,  #404650, transparent),
+      var(--backdrop);
+    z-index: 0;
+  }
+  .starfield::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 80% at 20% 30%, rgba(155,179,138,0.04), transparent 60%);
+  }
+
+  /* ---------- Panel shell ---------- */
+  .cc {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: 440px;
+    background: var(--panel);
+    border-left: 1px solid var(--hair);
+    display: flex;
+    flex-direction: column;
+    z-index: 2;
+  }
+
+  /* Scrollbar — quiet */
+  .cc *::-webkit-scrollbar { width: 8px; }
+  .cc *::-webkit-scrollbar-thumb { background: #20242c; border-radius: 0; }
+  .cc *::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---------- Header ---------- */
+  .hdr {
+    padding: 22px 22px 20px;
+    border-bottom: 1px solid var(--hair);
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .avatar {
+    width: 64px; height: 64px;
+    flex: 0 0 64px;
+    background: #1c2027;
+    border: 1px solid var(--hair);
+    position: relative;
+    overflow: hidden;
+  }
+  .avatar::before {
+    content: "";
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(135deg, #232832 0%, #1a1e25 100%);
+  }
+  .avatar::after {
+    content: "AX";
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Archivo', sans-serif;
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: 1px;
+    color: var(--sage-dim);
+  }
+  .hdr-meta { flex: 1; min-width: 0; padding-top: 2px; }
+  .hdr-eyebrow {
+    font-size: 10px;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    margin-bottom: 6px;
+  }
+  .hdr-name {
+    font-family: 'Archivo', sans-serif;
+    font-weight: 700;
+    font-size: 26px;
+    line-height: 1;
+    letter-spacing: -0.5px;
+    color: var(--ink);
+    margin-bottom: 10px;
+  }
+  .hdr-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--ink-dim);
+    letter-spacing: 0.3px;
+    margin-bottom: 4px;
+  }
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--sage);
+    flex: 0 0 6px;
+  }
+  .hdr-status .sep { color: var(--ink-mute); }
+  .hdr-tiles {
+    font-size: 11px;
+    color: var(--ink-dim);
+    letter-spacing: 0.3px;
+  }
+  .hdr-tiles b {
+    font-weight: 600;
+    color: var(--sage);
+  }
+
+  /* ---------- Resource readout ---------- */
+  .resources {
+    padding: 20px 22px 22px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .section-label {
+    font-family: 'Archivo', sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    margin-bottom: 16px;
+  }
+  .res-row { margin-bottom: 16px; }
+  .res-row:last-child { margin-bottom: 0; }
+  .res-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 7px;
+  }
+  .res-name {
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+  }
+  .res-val {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .res-val .low {
+    color: var(--energy);
+    font-size: 9px;
+    letter-spacing: 1px;
+    margin-left: 8px;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+  .bar {
+    height: 3px;
+    background: #1d2128;
+    position: relative;
+    overflow: hidden;
+  }
+  .bar > span {
+    display: block;
+    height: 100%;
+    background: var(--c, var(--ink-mute));
+    transition: width .6s cubic-bezier(.2,.7,.3,1);
+  }
+
+  /* ---------- Tabs ---------- */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--hair);
+    padding: 0 12px;
+    flex: 0 0 auto;
+  }
+  .tab {
+    flex: 1;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--ink-mute);
+    font-family: 'Archivo', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1.8px;
+    text-transform: uppercase;
+    padding: 16px 4px 13px;
+    cursor: pointer;
+    transition: color .2s ease, border-color .2s ease;
+  }
+  .tab:hover { color: var(--ink-dim); }
+  .tab.active {
+    color: var(--sage);
+    border-bottom-color: var(--sage);
+  }
+
+  /* ---------- Tab body ---------- */
+  .body {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .pane { display: none; padding: 22px; }
+  .pane.active { display: block; }
+
+  /* COMMS */
+  .comms { display: flex; flex-direction: column; height: 100%; }
+  .thread { display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 82%; }
+  .msg .who {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    margin-bottom: 5px;
+  }
+  .bubble {
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    border: 1px solid var(--hair);
+    background: var(--panel-2);
+    color: var(--ink);
+  }
+  .msg.them { align-self: flex-start; }
+  .msg.you  { align-self: flex-end; text-align: right; }
+  .msg.you .bubble {
+    background: #1b2018;
+    border-color: #2c3526;
+    color: #e0e6d8;
+  }
+  .composer {
+    margin-top: 20px;
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid var(--hair-soft);
+    padding-top: 18px;
+  }
+  .composer input {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--hair);
+    color: var(--ink);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 10px 12px;
+    outline: none;
+  }
+  .composer input:focus { border-color: var(--sage-dim); }
+  .composer input::placeholder { color: var(--ink-mute); }
+  .composer button {
+    background: var(--sage);
+    color: #14180f;
+    border: none;
+    font-family: 'Archivo', sans-serif;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 0 18px;
+    cursor: pointer;
+    transition: background .2s ease;
+  }
+  .composer button:hover { background: #aabf99; }
+
+  /* INTEL */
+  .intel-list { display: flex; flex-direction: column; }
+  .intel-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 2px;
+    border-bottom: 1px solid var(--hair-soft);
+  }
+  .intel-row:last-child { border-bottom: none; }
+  .intel-k {
+    font-size: 12px;
+    letter-spacing: 0.4px;
+    color: var(--ink-dim);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .intel-swatch {
+    width: 8px; height: 8px;
+    flex: 0 0 8px;
+    background: var(--c, var(--ink-mute));
+  }
+  .intel-v {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* CODEX */
+  .codex-group { margin-bottom: 24px; }
+  .codex-group:last-child { margin-bottom: 0; }
+  .codex-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 14px;
+  }
+  .codex-head .count {
+    font-size: 11px;
+    color: var(--ink-mute);
+    font-variant-numeric: tabular-nums;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .card {
+    border: 1px solid var(--hair);
+    background: var(--panel-2);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card.dormant { opacity: 0.55; }
+  .card .sprite {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background:
+      repeating-conic-gradient(#191c22 0% 25%, #16191f 0% 50%) 0 / 16px 16px;
+    border: 1px solid var(--hair-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .card .sprite img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .card .nm {
+    font-family: 'Archivo', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--ink);
+    line-height: 1.1;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .tag {
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    border: 1px solid var(--hair);
+    padding: 3px 6px;
+    white-space: nowrap;
+  }
+  .tag.owner {
+    border-color: #2c3526;
+    color: var(--sage-dim);
+  }
+  .dormant-flag {
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+  .empty {
+    font-size: 11.5px;
+    color: var(--ink-mute);
+    line-height: 1.6;
+    padding: 14px;
+    border: 1px dashed var(--hair);
+    background: var(--panel-2);
+  }
+  .src-note {
+    padding: 14px 22px;
+    border-top: 1px solid var(--hair);
+    font-size: 9.5px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .src-note .dot { background: var(--sage); }
+  .src-note.live .dot { background: var(--sage); }
+  .src-note.sample .dot { background: var(--energy); }
+</style>
+</head>
+<body>
+  <div class="starfield"></div>
+
+  <aside class="cc">
+    <!-- HEADER -->
+    <header class="hdr">
+      <div class="avatar"></div>
+      <div class="hdr-meta">
+        <div class="hdr-eyebrow">Command Center</div>
+        <div class="hdr-name" id="cmdr-name">ALEX</div>
+        <div class="hdr-status">
+          <span class="dot"></span>
+          <span id="cmdr-state">online</span>
+          <span class="sep">·</span>
+          <span>commander</span>
+        </div>
+        <div class="hdr-tiles"><b id="tiles">10</b> tiles held</div>
+      </div>
+    </header>
+
+    <!-- RESOURCES -->
+    <section class="resources">
+      <div class="section-label">Resource Readout</div>
+      <div id="res-rows"></div>
+    </section>
+
+    <!-- TABS -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="comms">Comms</button>
+      <button class="tab" data-tab="intel">Intel</button>
+      <button class="tab" data-tab="codex">Codex</button>
+    </nav>
+
+    <!-- BODY -->
+    <div class="body">
+      <!-- COMMS -->
+      <div class="pane active" data-pane="comms">
+        <div class="comms">
+          <div class="thread" id="thread">
+            <div class="msg them">
+              <div class="who">Alex</div>
+              <div class="bubble">Energy reserves are running thin on the eastern grid. Holding production until we stabilize.</div>
+            </div>
+            <div class="msg you">
+              <div class="who">You</div>
+              <div class="bubble">Understood. Redirect the foundry output toward solar arrays first.</div>
+            </div>
+            <div class="msg them">
+              <div class="who">Alex</div>
+              <div class="bubble">Acknowledged. Rerouting now — should clear the deficit within two cycles.</div>
+            </div>
+          </div>
+          <div class="composer">
+            <input id="msg-input" type="text" placeholder="Message Alex…" autocomplete="off">
+            <button id="msg-send">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- INTEL -->
+      <div class="pane" data-pane="intel">
+        <div class="section-label" style="margin-bottom:18px;">Holdings</div>
+        <div class="intel-list" id="intel-list"></div>
+      </div>
+
+      <!-- CODEX -->
+      <div class="pane" data-pane="codex">
+        <div class="codex-group">
+          <div class="codex-head">
+            <div class="section-label" style="margin:0;">Your Foundry</div>
+            <div class="count" id="foundry-count">0</div>
+          </div>
+          <div class="grid" id="foundry-grid"></div>
+        </div>
+        <div class="codex-group">
+          <div class="codex-head">
+            <div class="section-label" style="margin:0;">Rival Creations</div>
+            <div class="count" id="rival-count">0</div>
+          </div>
+          <div class="grid" id="rival-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="src-note sample" id="src-note">
+      <span class="dot"></span><span id="src-text">Loading live data…</span>
+    </div>
+  </aside>
+
+<script>
+(function () {
+  "use strict";
+
+  var OWNER = "alex";
+
+  // 1x1 muted gray PNG placeholder for sprites that fail / sample data
+  var PLACEHOLDER =
+    "data:image/svg+xml;utf8," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">' +
+      '<rect width="32" height="32" fill="#20242c"/>' +
+      '<rect x="10" y="10" width="12" height="12" fill="#3a4150"/>' +
+      '</svg>'
+    );
+
+  // ---------- Baked-in fallback data ----------
+  var SAMPLE_AGENT = {
+    id: "alex", display_name: "Alex", territory_count: 10,
+    food: 1025, energy: 53, materials: 420, creation_power: 380
+  };
+  var SAMPLE_ENTITIES = [
+    { owner_id: "alex",   name: "Verdant",   domain: "agriculture", sprite_url: PLACEHOLDER, dormant: 0 },
+    { owner_id: "alex",   name: "Bessie",    domain: "agriculture", sprite_url: PLACEHOLDER, dormant: 0 },
+    { owner_id: "alex",   name: "Iron Pike", domain: "military",    sprite_url: PLACEHOLDER, dormant: 1 },
+    { owner_id: "hexwitch", name: "Cinder",  domain: "industry",    sprite_url: PLACEHOLDER, dormant: 0 },
+    { owner_id: "voidnav",  name: "Drift",   domain: "research",    sprite_url: PLACEHOLDER, dormant: 0 }
+  ];
+
+  // ---------- Helpers ----------
+  function fmt(n) {
+    n = Number(n) || 0;
+    return n.toLocaleString("en-US");
+  }
+  function el(tag, cls) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  var RES_DEFS = [
+    { key: "food",           name: "Food",      color: "var(--food)",      ref: 2500 },
+    { key: "energy",         name: "Energy",    color: "var(--energy)",    ref: 150  },
+    { key: "materials",      name: "Materials", color: "var(--materials)", ref: 6000 },
+    { key: "creation_power", name: "Creation",  color: "var(--creation)",  ref: 1800 }
+  ];
+  var LOW_ENERGY = 80; // threshold for the "low" annotation
+
+  // ---------- Render: resources ----------
+  function renderResources(a) {
+    var wrap = document.getElementById("res-rows");
+    wrap.innerHTML = "";
+    RES_DEFS.forEach(function (d) {
+      var val = Number(a[d.key]) || 0;
+      var pct = Math.max(2, Math.min(100, (val / d.ref) * 100));
+
+      var row = el("div", "res-row");
+      var top = el("div", "res-top");
+      var nm = el("div", "res-name"); nm.textContent = d.name;
+      var vl = el("div", "res-val"); vl.textContent = fmt(val);
+      if (d.key === "energy" && val <= LOW_ENERGY) {
+        var low = el("span", "low"); low.textContent = "low";
+        vl.appendChild(low);
+      }
+      top.appendChild(nm); top.appendChild(vl);
+
+      var bar = el("div", "bar");
+      var fill = el("span");
+      fill.style.setProperty("--c", d.color);
+      fill.style.width = "0%";
+      bar.appendChild(fill);
+
+      row.appendChild(top); row.appendChild(bar);
+      wrap.appendChild(row);
+
+      // animate in
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { fill.style.width = pct + "%"; });
+      });
+    });
+  }
+
+  // ---------- Render: intel ----------
+  function renderIntel(a) {
+    var list = document.getElementById("intel-list");
+    list.innerHTML = "";
+    var rows = [
+      { label: "Territory", value: fmt(a.territory_count) + " tiles", color: null },
+      { label: "Food", value: fmt(a.food), color: "var(--food)" },
+      { label: "Energy", value: fmt(a.energy), color: "var(--energy)" },
+      { label: "Materials", value: fmt(a.materials), color: "var(--materials)" },
+      { label: "Creation", value: fmt(a.creation_power), color: "var(--creation)" }
+    ];
+    rows.forEach(function (r) {
+      var row = el("div", "intel-row");
+      var k = el("div", "intel-k");
+      if (r.color) {
+        var sw = el("span", "intel-swatch");
+        sw.style.setProperty("--c", r.color);
+        k.appendChild(sw);
+      } else {
+        var sw2 = el("span", "intel-swatch");
+        sw2.style.setProperty("--c", "var(--sage-dim)");
+        k.appendChild(sw2);
+      }
+      var kt = document.createTextNode(r.label);
+      k.appendChild(kt);
+      var v = el("div", "intel-v"); v.textContent = r.value;
+      row.appendChild(k); row.appendChild(v);
+      list.appendChild(row);
+    });
+  }
+
+  // ---------- Render: codex ----------
+  function makeCard(e) {
+    var card = el("div", "card");
+    if (Number(e.dormant)) card.classList.add("dormant");
+
+    var sp = el("div", "sprite");
+    var img = el("img");
+    img.alt = e.name || "creature";
+    img.loading = "lazy";
+    img.src = e.sprite_url || PLACEHOLDER;
+    img.onerror = function () { this.onerror = null; this.src = PLACEHOLDER; };
+    sp.appendChild(img);
+
+    var nm = el("div", "nm");
+    nm.textContent = e.name || "Unnamed";
+    nm.title = e.name || "";
+
+    var meta = el("div", "meta");
+    var tag = el("span", "tag" + (e.owner_id === OWNER ? " owner" : ""));
+    tag.textContent = e.domain || e.kind || "neutral";
+    meta.appendChild(tag);
+    if (Number(e.dormant)) {
+      var dm = el("span", "dormant-flag");
+      dm.textContent = "dormant";
+      meta.appendChild(dm);
+    }
+
+    card.appendChild(sp);
+    card.appendChild(nm);
+    card.appendChild(meta);
+    return card;
+  }
+
+  function renderCodex(entities) {
+    var mine = entities.filter(function (e) { return e.owner_id === OWNER; });
+    var rival = entities.filter(function (e) { return e.owner_id !== OWNER; });
+
+    var fg = document.getElementById("foundry-grid");
+    var rg = document.getElementById("rival-grid");
+    fg.innerHTML = ""; rg.innerHTML = "";
+
+    document.getElementById("foundry-count").textContent = mine.length;
+    document.getElementById("rival-count").textContent = rival.length;
+
+    if (mine.length === 0) {
+      var empt = el("div", "empty");
+      empt.textContent = "No active creations in your foundry yet. Spend Creation power to forge your first entity.";
+      empt.style.gridColumn = "1 / -1";
+      fg.appendChild(empt);
+    } else {
+      mine.forEach(function (e) { fg.appendChild(makeCard(e)); });
+    }
+
+    // cap rivals for a clean grid; sort dormant last
+    rival.sort(function (a, b) { return (Number(a.dormant) - Number(b.dormant)); });
+    rival.slice(0, 12).forEach(function (e) { rg.appendChild(makeCard(e)); });
+    if (rival.length === 0) {
+      var er = el("div", "empty");
+      er.textContent = "No rival creations detected in scanned territory.";
+      er.style.gridColumn = "1 / -1";
+      rg.appendChild(er);
+    }
+  }
+
+  // ---------- Source note ----------
+  function setSource(live) {
+    var note = document.getElementById("src-note");
+    var txt = document.getElementById("src-text");
+    note.classList.remove("live", "sample");
+    if (live) {
+      note.classList.add("live");
+      txt.textContent = "Live feed · /api/map";
+    } else {
+      note.classList.add("sample");
+      txt.textContent = "Sample data · feed unavailable";
+    }
+  }
+
+  // ---------- Tabs ----------
+  function initTabs() {
+    var tabs = document.querySelectorAll(".tab");
+    var panes = document.querySelectorAll(".pane");
+    tabs.forEach(function (t) {
+      t.addEventListener("click", function () {
+        tabs.forEach(function (x) { x.classList.remove("active"); });
+        panes.forEach(function (p) { p.classList.remove("active"); });
+        t.classList.add("active");
+        var pane = document.querySelector('.pane[data-pane="' + t.dataset.tab + '"]');
+        if (pane) pane.classList.add("active");
+      });
+    });
+  }
+
+  // ---------- Comms send (local echo) ----------
+  function initComms() {
+    var input = document.getElementById("msg-input");
+    var send = document.getElementById("msg-send");
+    var thread = document.getElementById("thread");
+    function push() {
+      var v = input.value.trim();
+      if (!v) return;
+      var m = el("div", "msg you");
+      var who = el("div", "who"); who.textContent = "You";
+      var b = el("div", "bubble"); b.textContent = v;
+      m.appendChild(who); m.appendChild(b);
+      thread.appendChild(m);
+      input.value = "";
+      thread.parentElement.parentElement.scrollTop = 999999;
+    }
+    send.addEventListener("click", push);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") push();
+    });
+  }
+
+  // ---------- Apply data ----------
+  function apply(agent, entities, live) {
+    document.getElementById("cmdr-name").textContent =
+      (agent.display_name || "Alex").toUpperCase();
+    document.getElementById("tiles").textContent = fmt(agent.territory_count);
+    renderResources(agent);
+    renderIntel(agent);
+    renderCodex(entities);
+    setSource(live);
+  }
+
+  // ---------- Boot ----------
+  function boot() {
+    initTabs();
+    initComms();
+
+    Promise.all([
+      fetch("/api/map/agents").then(function (r) { if (!r.ok) throw 0; return r.json(); }),
+      fetch("/api/map/entities").then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    ]).then(function (res) {
+      var agents = res[0] || [];
+      var entities = res[1] || [];
+      var alex = null;
+      for (var i = 0; i < agents.length; i++) {
+        if (agents[i].id === OWNER) { alex = agents[i]; break; }
+      }
+      if (!alex) throw 0;
+      if (!Array.isArray(entities)) entities = [];
+      apply(alex, entities, true);
+    }).catch(function () {
+      apply(SAMPLE_AGENT, SAMPLE_ENTITIES, false);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>

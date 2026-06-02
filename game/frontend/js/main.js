@@ -4,9 +4,15 @@ import { loadAllAssets } from './assets.js';
 import { setupCameraControls } from './camera.js';
 import { loadWorldMap, updateSingleTile } from './map.js';
 import { updateAgents, agents, getAgentColor } from './agents.js';
-import { connectWebSocket, onMessage, fetchAgents, fetchStats, fetchEvents } from './network.js';
+import { connectWebSocket, onMessage, fetchAgents, fetchStats, fetchEvents, fetchEntities } from './network.js';
 import { initAgentSprites, updateAgentSprites, drawAgentSprites, moveAgentToTile, sendSpriteToAgent } from './agent-sprites.js';
-import { initTradeRoutes, updateShips, drawShips } from './ships.js';
+import { initTradeRoutes, updateShips, drawShips, launchAttackRocket, setEffectCallbacks } from './ships.js';
+import { addEntity, setEntities, drawEntities } from './entities.js';
+import { addAttackIndicator, removeAttackIndicator, spawnExplosion, spawnSmokeTrail, updateEffects, drawEffects } from './effects.js';
+import { decorateEden, drawDecorations } from './decorations.js';
+import { decorateAurelia, drawStructures, drawTileBases, drawEverbloomPools, drawBigHex } from './structures.js';
+import { drawPostGrade } from './post.js';
+import { initTileColorTool } from './tilecolor-tool.js';
 import {
     drawStars, drawPlanet, drawUnclaimedBackground,
     drawAllTiles, drawTerritoryLabels,
@@ -29,6 +35,7 @@ function init() {
 
     loadAllAssets(onAssetsLoaded);
     loadGameData();
+    initTileColorTool();
 
     requestAnimationFrame(render);
 }
@@ -50,12 +57,16 @@ async function loadGameData() {
         state.occupiedSet = world.occupiedSet;
         state.allTilesLookup = world.allTilesLookup;
 
+        decorateEden(state.mapData);
+        decorateAurelia(state.mapData);
+
         dataReady = true;
         tryFinishInit();
 
-        const [stats, events] = await Promise.all([fetchStats(), fetchEvents(20)]);
+        const [stats, events, ents] = await Promise.all([fetchStats(), fetchEvents(20), fetchEntities()]);
         state.gameStats = stats;
         events.reverse().forEach(e => addEvent(e));
+        setEntities(ents);
         updateUI();
     } catch (err) {
         console.error('[Init] Failed to load game data:', err);
@@ -81,8 +92,19 @@ function tryFinishInit() {
         state.cameraY = center.y;
     }
 
+    // Optional camera focus override: ?fq=&fr=&z= (handy for demos / a specific island)
+    const qp = new URLSearchParams(location.search);
+    if (qp.has('fq') && qp.has('fr')) {
+        const f = hexToPixel(parseFloat(qp.get('fq')), parseFloat(qp.get('fr')));
+        state.cameraX = f.x;
+        state.cameraY = f.y;
+    }
+    if (qp.has('z')) state.zoom = parseFloat(qp.get('z'));
+
     initAgentSprites();
     initTradeRoutes();
+    // Wire ships.js attack-rocket impact → explosion + in-flight smoke trail.
+    setEffectCallbacks((x, y) => spawnExplosion(x, y, '255, 150, 50'), (x, y) => spawnSmokeTrail(x, y));
     setupWebSocketHandlers();
     connectWebSocket();
 
@@ -104,6 +126,12 @@ function setupWebSocketHandlers() {
 
     onMessage('tile_update', (data) => {
         updateSingleTile(data.tile);
+        decorateEden(state.mapData);
+        decorateAurelia(state.mapData);
+    });
+
+    onMessage('entity_created', (data) => {
+        if (data.entity) addEntity(data.entity);
     });
 
     onMessage('game_event', (data) => {
@@ -120,7 +148,22 @@ function setupWebSocketHandlers() {
         }
 
         if (event.type === 'attack_declared' && eventData.tile) {
-            moveAgentToTile(event.actor_id, eventData.tile.q, eventData.tile.r);
+            // Fire a rocket from the attacker's launch tile at the target + mark it.
+            const L = eventData.launch || {};
+            launchAttackRocket(event.actor_id, eventData.tile.q, eventData.tile.r, L.q, L.r);
+            addAttackIndicator(eventData.tile.q, eventData.tile.r, event.actor_id);
+        }
+
+        if (event.type === 'attack_success' && eventData.tile) {
+            const pos = hexToPixel(eventData.tile.q, eventData.tile.r);
+            spawnExplosion(pos.x, pos.y, '255, 180, 50'); // orange — captured
+            removeAttackIndicator(eventData.tile.q, eventData.tile.r);
+        }
+
+        if (event.type === 'attack_failed' && eventData.tile) {
+            const pos = hexToPixel(eventData.tile.q, eventData.tile.r);
+            spawnExplosion(pos.x, pos.y, '100, 100, 255'); // blue — repelled
+            removeAttackIndicator(eventData.tile.q, eventData.tile.r);
         }
 
         if (event.type === 'message' && eventData.to_id) {
@@ -154,6 +197,8 @@ function setupWebSocketHandlers() {
         state.occupiedCells = world.occupiedCells;
         state.occupiedSet = world.occupiedSet;
         state.allTilesLookup = world.allTilesLookup;
+        decorateEden(state.mapData);
+        decorateAurelia(state.mapData);
         initAgentSprites();
         updateUI();
     });
@@ -166,6 +211,8 @@ function setupWebSocketHandlers() {
         state.occupiedCells = world.occupiedCells;
         state.occupiedSet = world.occupiedSet;
         state.allTilesLookup = world.allTilesLookup;
+        decorateEden(state.mapData);
+        decorateAurelia(state.mapData);
         initAgentSprites();
         initTradeRoutes();
     });
@@ -243,17 +290,25 @@ function render(ts = 0) {
         return;
     }
 
-    drawUnclaimedBackground();
+    // drawUnclaimedBackground();  // honeycomb hex-grid removed (trying clean dark space)
+    drawTileBases();
     drawAllTiles();
+    drawEverbloomPools();
+    drawDecorations();
+    drawStructures();
+    drawBigHex();
 
     updateAgentSprites(dt);
     updateShips(dt);
+    updateEffects(dt);
 
     state.hoveredHex = getHexAtMouse();
     drawSelectionCursor();
 
     drawAgentSprites();
+    drawEntities();
     drawShips();
+    drawEffects();
     drawTerritoryLabels();
 
     requestAnimationFrame(render);

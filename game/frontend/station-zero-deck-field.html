@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station Zero — Field Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Saira+Stencil+One&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --amber:#ffb83c; --amber-soft:#ffe1a0; --amber-dim:#c2872f; --amber-faint:#7a5a26;
+    --amber-glow:rgba(255,184,60,.55);
+    --txt:#f0d9a8; --txt-dim:#b89a64;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{ font-family:'VT323',monospace; color:var(--txt); overflow:hidden; background:#0c0b07; }
+  #game-canvas{ position:fixed; inset:0; z-index:0; display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
+  .map-vig{ position:fixed; inset:0; z-index:5; pointer-events:none;
+    box-shadow:inset 0 0 240px 50px rgba(8,6,2,.75), inset 0 0 80px rgba(8,6,2,.5); }
+  /* warm CRT grain */
+  body::after{ content:""; position:fixed; inset:0; pointer-events:none; z-index:60;
+    background:repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.06) 2px 3px); mix-blend-mode:multiply; opacity:.5; }
+
+  /* equipment panel = background art at natural aspect, no distortion */
+  .eq{ position:fixed; z-index:20; background-repeat:no-repeat; background-position:center; background-size:100% 100%;
+    filter:drop-shadow(0 10px 22px rgba(0,0,0,.55)); }
+
+  #f-top{ top:8px; left:50%; transform:translateX(-50%); width:min(52vw,720px); aspect-ratio:1389/251; background-image:url('assets/ui/mil-top.png'); }
+  #f-left{ left:10px; top:50%; transform:translateY(-50%); height:min(80vh,624px); aspect-ratio:261/577; background-image:url('assets/ui/mil-left.png'); }
+  #f-right{ right:10px; top:50%; transform:translateY(-50%); height:min(80vh,624px); aspect-ratio:266/578; background-image:url('assets/ui/mil-right.png'); }
+
+  /* bottom cluster: display | buttons | radar, centered between the consoles */
+  #botrow{ position:fixed; z-index:21; bottom:6px; left:50%; transform:translateX(-50%);
+    display:flex; align-items:flex-end; gap:14px; }
+  #f-display{ position:relative; height:150px; aspect-ratio:431/380; background:url('assets/ui/mil-display.png') center/100% 100% no-repeat; filter:drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
+  #f-bottom{ position:relative; height:120px; aspect-ratio:1197/232; background:url('assets/ui/mil-bottom.png') center/100% 100% no-repeat; filter:drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
+  #f-radar{ position:relative; height:150px; aspect-ratio:323/339; background:url('assets/ui/mil-radar.png') center/100% 100% no-repeat; filter:drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
+
+  /* ===== screen overlays (amber CRT text) ===== */
+  .scr{ position:absolute; overflow:hidden; text-shadow:0 0 7px var(--amber-glow); }
+  .scr-h{ font-family:'Saira Stencil One'; font-size:11px; letter-spacing:1px; color:var(--amber); text-transform:uppercase; opacity:.92; }
+  .crt-line{ font-size:15px; line-height:1.02; color:var(--amber-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:6px; }
+  .crt-line .rk{ color:var(--amber-dim); width:12px; } .crt-line .nm{ flex:1; overflow:hidden; text-overflow:ellipsis; } .crt-line .tl{ color:var(--amber); }
+
+  /* LEFT console CRT → rankings */
+  #scr-rank{ left:13%; right:12%; top:13.5%; height:25%; }
+  /* RIGHT console upper readout → faction */
+  #scr-fac{ left:11%; right:10%; top:17%; height:24%; text-align:center; }
+  #scr-fac .fn{ font-family:'Saira Stencil One'; font-size:20px; color:var(--amber); line-height:1; }
+  #scr-fac .fs{ font-size:15px; color:var(--amber-soft); margin-top:3px; }
+  /* RIGHT console lower indicator strip → resources/stats */
+  #scr-rstat{ left:12%; right:11%; top:60%; height:13%; display:flex; justify-content:space-between; font-size:14px; color:var(--amber-soft); }
+
+  /* TOP module: central gauge = cycle, side displays = resources */
+  #scr-cyc{ left:50%; top:50%; transform:translate(-50%,-50%); text-align:center; }
+  #scr-cyc .cn{ font-size:30px; line-height:.8; color:var(--amber); text-shadow:0 0 10px var(--amber-glow); }
+  #scr-cyc .cl{ font-family:'Saira Stencil One'; font-size:8px; letter-spacing:1px; color:var(--amber-dim); }
+  #scr-res{ left:6%; top:26%; height:48%; width:34%; display:flex; flex-direction:column; justify-content:center; gap:1px; font-size:14px; color:var(--amber-soft); }
+  #scr-res .rr{ display:flex; justify-content:space-between; }
+  #scr-res .rr .rk{ color:var(--amber-dim); }
+  #scr-alert{ right:7%; top:34%; height:34%; width:24%; display:flex; align-items:center; justify-content:center; font-size:15px; color:#ff7a3c; text-shadow:0 0 8px rgba(255,122,60,.6); }
+
+  /* DISPLAY panel → activity log */
+  #scr-log{ left:6%; right:6%; top:23%; height:54%; }
+  #scr-log .crt-line{ font-size:13px; line-height:1.18; color:var(--amber-soft); white-space:normal; display:block; }
+  #scr-log .crt-line .ts{ color:var(--amber-dim); }
+
+  /* RADAR overlay sweep */
+  #scr-radar{ position:absolute; left:50%; top:46%; width:62%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; overflow:hidden;
+    -webkit-mask:radial-gradient(circle,#000 98%,transparent 100%); mask:radial-gradient(circle,#000 98%,transparent 100%); pointer-events:none; }
+  #scr-radar::before{ content:""; position:absolute; inset:0; background:conic-gradient(from 0deg, rgba(255,184,60,.5), transparent 65deg); animation:spin 3.6s linear infinite; }
+  .blip{ position:absolute; width:6px;height:6px; border-radius:50%; background:var(--amber); box-shadow:0 0 7px var(--amber); transform:translate(-50%,-50%); animation:bl 2.2s ease-in-out infinite; }
+  @keyframes spin{ to{transform:rotate(360deg);} } @keyframes bl{ 0%,100%{opacity:.5;} 50%{opacity:1;} }
+
+  /* BOTTOM button bar → labels + click zones over the 7 baked buttons */
+  #f-bottom .bbtns{ position:absolute; left:2.5%; right:2.5%; top:24%; height:46%; display:flex; }
+  #f-bottom .bb{ flex:1; cursor:pointer; display:flex; align-items:flex-end; justify-content:center; padding-bottom:2px;
+    font-family:'Saira Stencil One'; font-size:8px; letter-spacing:.5px; color:var(--amber-dim); text-transform:uppercase; transition:.15s; }
+  #f-bottom .bb:hover{ color:var(--amber-soft); text-shadow:0 0 8px var(--amber-glow); }
+
+  #sc-dev, #tile-color-tool{ display:none !important; }
+  .eq.click{ cursor:pointer; }
+  .eq, #botrow > *{ animation:fin .5s ease both; }
+  @keyframes fin{ from{opacity:0;} to{opacity:1;} }
+</style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div class="map-vig"></div>
+
+  <!-- TOP control header -->
+  <div id="f-top" class="eq">
+    <div class="scr" id="scr-res">
+      <div class="rr"><span class="rk">FOOD</span><span>2.4K</span></div>
+      <div class="rr"><span class="rk">ENGY</span><span>1.8K</span></div>
+      <div class="rr"><span class="rk">MATL</span><span>968</span></div>
+      <div class="rr"><span class="rk">CREA</span><span>438</span></div>
+    </div>
+    <div class="scr" id="scr-cyc"><div class="cn" id="cycleNum">043</div><div class="cl">CYCLE</div></div>
+    <div class="scr" id="scr-alert">⚠ 3</div>
+  </div>
+
+  <!-- LEFT console: rankings on CRT -->
+  <div id="f-left" class="eq">
+    <div class="scr" id="scr-rank">
+      <div class="crt-line"><span class="rk">1</span><span class="nm">EDEN</span><span class="tl">19</span></div>
+      <div class="crt-line"><span class="rk">2</span><span class="nm">AURELIA</span><span class="tl">14</span></div>
+      <div class="crt-line"><span class="rk">3</span><span class="nm">SU'CLAW</span><span class="tl">9</span></div>
+      <div class="crt-line"><span class="rk">4</span><span class="nm">EVERBLOOM</span><span class="tl">9</span></div>
+      <div class="crt-line"><span class="rk">5</span><span class="nm">MEOWOTH</span><span class="tl">7</span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT console: faction + stats -->
+  <div id="f-right" class="eq">
+    <div class="scr" id="scr-fac"><div class="fn">ALEX</div><div class="fs">RANK 6 · 16 SECTORS</div></div>
+    <div class="scr" id="scr-rstat"><span>STR 24</span><span>INF 628</span><span>+178</span></div>
+  </div>
+
+  <!-- BOTTOM cluster -->
+  <div id="botrow">
+    <div id="f-display">
+      <div class="scr" id="scr-log">
+        <div class="crt-line"><span class="ts">MX12&gt;</span> EDEN BUILT COMPOST</div>
+        <div class="crt-line"><span class="ts">MX27&gt;</span> AURELIA EXPANDED</div>
+        <div class="crt-line"><span class="ts">MX18&gt;</span> MEOWOTH +CRYSTAL</div>
+        <div class="crt-line"><span class="ts">MX06&gt;</span> SU'CLAW #37 BURNED</div>
+      </div>
+    </div>
+    <div id="f-bottom">
+      <div class="bbtns">
+        <div class="bb">Intel</div>
+        <div class="bb">Build</div>
+        <div class="bb">Fleet</div>
+        <div class="bb" id="advanceBtn">Advance</div>
+        <div class="bb">Tactical</div>
+        <div class="bb">Comms</div>
+        <div class="bb">End</div>
+      </div>
+    </div>
+    <div id="f-radar">
+      <div id="scr-radar"></div>
+      <span class="blip" style="left:60%;top:40%"></span>
+      <span class="blip" style="left:38%;top:34%;animation-delay:.5s"></span>
+      <span class="blip" style="left:64%;top:62%;animation-delay:.9s"></span>
+      <span class="blip" style="left:34%;top:60%;animation-delay:1.3s"></span>
+    </div>
+  </div>
+
+  <script>window.HIDE_STARFIELD = true;</script>
+  <script type="module" src="js/main.js"></script>
+  <script type="module">
+    import { initVoiceCall } from './js/voicecall.js';
+    import { initDemoActions } from './js/demo-actions.js';
+    try { initVoiceCall(); initDemoActions(); } catch(e){}
+  </script>
+  <script>
+  (function(){
+    var cyc=43;
+    var ab=document.getElementById('advanceBtn');
+    if(ab) ab.addEventListener('click',function(){ cyc++; document.getElementById('cycleNum').textContent=String(cyc).padStart(3,'0'); });
+    var tile=document.getElementById('tile-color-tool'); if(tile) tile.style.display='none';
+  })();
+  </script>
+</body>
+</html>

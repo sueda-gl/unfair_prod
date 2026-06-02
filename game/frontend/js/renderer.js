@@ -12,47 +12,34 @@ import { tileImages, planetSpriteSheet } from './assets.js';
 let planetFrameIdx = 0;
 let planetFrameTimer = 0;
 
+// Fixed dark starfield backdrop. Covers the canvas; static, so no
+// repeating/parallax weirdness.
+const bgStars = new Image();
+bgStars.src = 'assets/bg-stars4.png';
+
 export function drawStars() {
-    const { ctx, canvas, cameraX, cameraY, time } = state;
-
-    ctx.fillStyle = '#050508';
+    const { ctx, canvas } = state;
+    // Dark starfield image, scaled to COVER the canvas (corners crop off any
+    // reference UI remnants). Static — no repeating/parallax artifacts.
+    ctx.fillStyle = '#05060c';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = 'rgba(200, 200, 255, 0.4)';
-    for (let i = 0; i < 150; i++) {
-        const x = ((i * 412 + 100) - cameraX * 0.1) % (canvas.width + 100);
-        const y = ((i * 123 + 200) - cameraY * 0.1) % (canvas.height + 100);
-        const dx = x < 0 ? x + canvas.width : x;
-        const dy = y < 0 ? y + canvas.height : y;
-        if (dx > 0 && dx < canvas.width && dy > 0 && dy < canvas.height) {
-            ctx.fillRect(dx, dy, 1, 1);
-        }
+    if (!window.HIDE_STARFIELD && bgStars.complete && bgStars.naturalWidth) {
+        const iw = bgStars.naturalWidth, ih = bgStars.naturalHeight;
+        const s = Math.max(canvas.width / iw, canvas.height / ih);
+        const dw = iw * s, dh = ih * s;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bgStars, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
     }
-
-    for (let i = 0; i < 80; i++) {
-        const x = ((i * 231 + 50) - cameraX * 0.3) % (canvas.width + 200);
-        const y = ((i * 311 + 90) - cameraY * 0.3) % (canvas.height + 200);
-        const dx = x < 0 ? x + canvas.width : x;
-        const dy = y < 0 ? y + canvas.height : y;
-        const flicker = 0.5 + Math.sin(time * 0.1 + i) * 0.4;
-        ctx.fillStyle = `rgba(255, 255, 255, ${flicker})`;
-        if (dx > 0 && dx < canvas.width && dy > 0 && dy < canvas.height) {
-            ctx.fillRect(dx, dy, 2, 2);
-        }
-    }
-
-    ctx.fillStyle = 'rgba(100, 255, 218, 0.15)';
-    for (let i = 0; i < 40; i++) {
-        const x = ((i * 91 + time * 5) - cameraX * 0.6) % (canvas.width + 400);
-        const y = ((i * 73) - cameraY * 0.6) % (canvas.height + 400);
-        const dx = x < 0 ? x + canvas.width : x;
-        const dy = y < 0 ? y + canvas.height : y;
-        if (dx > 0 && dx < canvas.width && dy > 0 && dy < canvas.height) {
-            ctx.beginPath();
-            ctx.arc(dx, dy, (i % 3) + 1, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
+    // Vignette: fade the backdrop to dark at the edges/corners so it starts and
+    // ends in darkness (seamless, no visible image boundary; focuses the centre).
+    const cx = canvas.width / 2, cy = canvas.height / 2;
+    const vg = ctx.createRadialGradient(cx, cy, Math.min(canvas.width, canvas.height) * 0.26,
+        cx, cy, Math.max(canvas.width, canvas.height) * 0.62);
+    vg.addColorStop(0, 'transparent');
+    vg.addColorStop(0.55, 'rgba(2,3,8,0.65)');
+    vg.addColorStop(1, '#000000');   // pure black corners
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
 export function drawPlanet(dt) {
@@ -125,7 +112,7 @@ export function drawUnclaimedBackground() {
     ctx.restore();
 }
 
-function drawTileSprite(tileName, cx, cy) {
+function drawTileSprite(tileName, cx, cy, sizeMul = 1) {
     const { ctx } = state;
     const tileDef = TILES[tileName];
     if (!tileDef) return;
@@ -139,10 +126,20 @@ function drawTileSprite(tileName, cx, cy) {
     const img = tileImages[key];
     if (!img || !img.complete || !img.naturalWidth) return;
 
-    const scale = TILE_SCALE_UP[key] || 1;
+    const scale = (TILE_SCALE_UP[key] || 1) * sizeMul;
     const w = TILE_W * scale;
     const h = TILE_H * scale;
-    ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+    const f = state.tileFilter;
+    let filt = '';
+    if (f && (f.hue || f.sat !== 100 || f.bright !== 100)) filt = `hue-rotate(${f.hue}deg) saturate(${f.sat}%) brightness(${f.bright}%)`;
+    if (window.TILE_WASH) filt = filt ? `${filt} ${window.TILE_WASH}` : window.TILE_WASH;
+    if (filt) {
+        ctx.filter = filt;
+        ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+        ctx.filter = 'none';
+    } else {
+        ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+    }
 }
 
 function drawTileLighting(tile, cx, cy) {
@@ -203,8 +200,11 @@ export function drawAllTiles() {
     const { ctx, cameraX, cameraY, zoom, canvas, mapData } = state;
     if (!mapData) return;
 
-    mapData.forEach(hex => {
-        const pos = hexToPixel(hex.q, hex.r);
+    // draw back-to-front (top→bottom) so front tiles overlap those behind — terrain depth
+    const items = mapData.map(hex => ({ hex, pos: hexToPixel(hex.q, hex.r) }));
+    items.sort((a, b) => a.pos.y - b.pos.y);
+
+    items.forEach(({ hex, pos }) => {
         const screenX = (pos.x - cameraX) * zoom + canvas.width / 2;
         const screenY = (pos.y - cameraY) * zoom + canvas.height / 2;
 
@@ -221,6 +221,7 @@ export function drawAllTiles() {
 }
 
 export function drawTerritoryLabels() {
+    if (window.HIDE_LABELS) return;
     const { ctx, cameraX, cameraY, zoom, canvas, mapData } = state;
     if (!mapData) return;
 
@@ -339,8 +340,8 @@ export function drawSelectionCursor() {
     ctx.save();
     ctx.translate(screenX, screenY - (HEX_R * zoom) - 22);
     const ownerText = hex.owner_name || 'Unclaimed';
-    const terrainText = hex.terrain === 'unknown' ? '???' : (hex.terrain || '-');
-    const label = `(${hex.q},${hex.r}) ${ownerText} | ${terrainText}` +
+    const affinityText = hex.affinity === 'unknown' ? '???' : (hex.affinity || '-');
+    const label = `(${hex.q},${hex.r}) ${ownerText} | ${affinityText}` +
         (hex.fortification > 0 ? ` | Fort:${hex.fortification}` : '') +
         (hex.is_capital ? ' [CAPITAL]' : '');
     ctx.font = '10px Courier New';

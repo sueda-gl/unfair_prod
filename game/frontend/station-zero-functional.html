@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Functional Wireframe</title>
+<!--
+  ============================================================================
+  STATION ZERO · FUNCTIONAL WIREFRAME  (no art — rectangles only)
+  ----------------------------------------------------------------------------
+  Purpose: iterate on FUNCTIONS + LAYOUT, not aesthetics. Stub data in DATA.
+
+  Architecture under test:
+    • PERSISTENT FRAME — top vitals · left world-feed · right (scope + chat) ·
+                         bottom verb bar. Always visible.
+    • CENTER = MAP     — the always-on base view.
+    • WINDOWS          — Construct / Intel / Comms each open as a resizable
+                         window MAXIMIZED over the middle; drag the bottom-right
+                         corner (⤡) to shrink and reveal the map underneath.
+                         One at a time (like sessions). Map verb = close them.
+    • SCOPE = SUBJECT  — one "current subject" shared by map-selection, the scope
+                         panel, and the chat context chip.
+  ============================================================================
+-->
+<style>
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{ font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background:#0e0e13; color:#d6d6e2; overflow:hidden; }
+
+  /* ---- generic wireframe primitives ---- */
+  .box{ border:1px solid #3a3a48; border-radius:5px; background:#15151d; padding:8px; min-height:0; overflow:auto; }
+  .ph{ border-style:dashed; color:#7c7c8c; }
+  .lbl{ font-size:9.5px; letter-spacing:1.2px; text-transform:uppercase; color:#7e7e92; margin:0 0 7px; }
+  .row{ display:flex; align-items:center; gap:8px; }
+  .muted{ color:#7e7e92; }
+  .pill{ display:inline-block; border:1px solid #3a3a48; border-radius:3px; padding:0 5px; font-size:10px; color:#aeaec2; }
+  .up{ color:#5fd08a; } .down{ color:#e8736a; } .warn{ color:#e9b44c; }
+  button{ font:inherit; color:#d6d6e2; background:#1d1d28; border:1px solid #46465a; border-radius:4px; padding:5px 9px; cursor:pointer; }
+  button:hover{ background:#262635; }
+  button.placeholder{ border-style:dashed; color:#8a8a9c; }
+  button:disabled{ opacity:.4; cursor:default; }
+  .sel{ outline:2px solid #46c2d6; outline-offset:1px; }
+
+  /* ---- overall grid: top / middle / bottom ---- */
+  .deck{ display:grid; grid-template-rows:46px 1fr 54px; gap:6px; height:100vh; padding:6px; }
+
+  /* ---- TOP VITALS RAIL ---- */
+  #vitals{ display:flex; align-items:center; gap:10px; }
+  #vitals .brand{ font-size:11px; letter-spacing:2px; color:#9a9ab0; padding-right:6px; border-right:1px solid #2c2c38; }
+  .res{ display:flex; flex-direction:column; line-height:1.1; padding:2px 8px; border:1px solid #2c2c38; border-radius:4px; background:#13131b; }
+  .res b{ font-size:14px; } .res small{ font-size:9px; color:#7e7e92; letter-spacing:.5px; }
+  .res .mg{ font-size:10px; }
+  #callBtn{ margin-left:auto; border-color:#46c2d6; color:#bfeaf2; }
+  #callBtn.live{ background:#143038; }
+
+  /* ---- MIDDLE: left rail | center map | right rail ---- */
+  .mid{ display:grid; grid-template-columns:236px 1fr 286px; gap:6px; min-height:0; }
+  .rail{ display:grid; gap:6px; min-height:0; }
+  #railLeft{ grid-template-rows:auto auto 1fr; }
+  #railRight{ grid-template-rows:auto 1fr; }
+
+  /* center = the always-on MAP */
+  #center{ position:relative; min-height:0; overflow:hidden; }
+  .chanhead{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .chanhead h2{ margin:0; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:#cfcfe2; }
+  #mapGrid{ display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:1fr; gap:8px; height:calc(100% - 26px); }
+  .sector{ border:1px dashed #43485a; border-radius:6px; background:#12141d; padding:8px; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; }
+  .sector:hover{ background:#191c28; }
+  .sector .nm{ font-size:12px; color:#d6d6e2; } .sector .sub{ font-size:10px; color:#7e7e92; }
+  .sector .own{ font-size:10px; }
+  .own.you{ color:#46c2d6; } .own.rival{ color:#e8736a; } .own.free{ color:#8a8a9c; }
+
+  /* ====== SHARED RESIZABLE WINDOW (Construct / Intel / Comms) ======
+     Opens maximized over the middle (top rail + verb bar stay clickable).
+     resize:both → drag the bottom-right corner to shrink and reveal the map. */
+  .winpanel{ position:absolute; top:0; left:0; width:100%; height:100%;
+    min-width:280px; min-height:180px; max-width:100%; max-height:100%;
+    background:#13131c; border:1px solid #46465a; border-radius:8px; z-index:5;
+    display:none; flex-direction:column; resize:both; overflow:hidden; box-shadow:0 14px 40px rgba(0,0,0,.5); }
+  .winpanel.on{ display:flex; }
+  .winbar{ display:flex; align-items:center; gap:10px; padding:8px 10px; border-bottom:1px solid #2c2c38; }
+  .winbar b{ font-size:11px; letter-spacing:1.5px; }
+  .winbar .x{ margin-left:auto; }
+  .wintabs{ display:flex; gap:5px; }
+  .wintabs button[aria-current="true"]{ background:#262635; border-color:#46c2d6; }
+  .winhint{ font-size:10px; color:#6c6c80; padding:5px 10px; border-top:1px solid #2c2c38; }
+
+  /* INVENTORY (Works) content */
+  .invbody{ flex:1; display:grid; grid-template-columns:1fr 280px; gap:8px; padding:10px; min-height:0; }
+  #slots{ overflow:auto; }
+  .invrow{ display:flex; align-items:flex-start; gap:10px; margin-bottom:10px; }
+  .rowlabel{ width:100px; flex:0 0 auto; font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:#bfbfd4; }
+  .slotline{ display:flex; gap:6px; flex-wrap:wrap; }
+  .slot{ width:58px; height:58px; border:1px solid #3a3a48; border-radius:4px; background:#171821; position:relative;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:8px; color:#6c6c80; cursor:pointer; }
+  .slot:hover{ background:#1f2030; }
+  .slot.dormant{ opacity:.45; }
+  .slot .sn{ font-size:8px; color:#9a9ab0; margin-top:2px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .slot .dot{ position:absolute; top:3px; right:3px; width:6px; height:6px; border-radius:50%; background:#5fd08a; }
+  .slot .dot.d{ background:#e8736a; }
+  #invDetail{ border-left:1px solid #2c2c38; padding-left:10px; overflow:auto; }
+  #invDetail .big{ font-size:13px; margin-bottom:6px; }
+  #invDetail .kv{ display:flex; justify-content:space-between; align-items:center; font-size:11px; border-bottom:1px dotted #2c2c38; padding:4px 0; }
+  #invFoot{ border-top:1px solid #2c2c38; padding:8px 10px; font-size:11px; }
+  .axis{ display:flex; align-items:center; gap:6px; font-size:10px; margin:3px 0; }
+  .axis .an{ width:64px; flex:0 0 auto; color:#9a9ab0; }
+  .axis .bar{ flex:1; height:7px; background:#22222c; border-radius:3px; overflow:hidden; }
+  .axis .bar i{ display:block; height:100%; }
+  .axis .av{ width:18px; flex:0 0 auto; text-align:right; }
+
+  /* INTEL (Chronicle) content */
+  #chronBody{ flex:1; overflow:auto; padding:14px 18px; max-width:820px; }
+  #chronBody p{ margin:0 0 12px; }
+  .voice{ color:#cdbce6; }
+
+  /* COMMS · full history content */
+  #winThread{ flex:1; overflow:auto; padding:10px 14px; display:flex; flex-direction:column; }
+
+  /* RIGHT RAIL: selection (scope) + chat dock */
+  #scope{ display:flex; flex-direction:column; }
+  #scopeView{ border:1px dashed #43485a; border-radius:5px; background:#101019; padding:8px; overflow:auto; min-height:64px; max-height:200px; }
+  #scopeView .big{ font-size:13px; color:#d6d6e2; margin-bottom:6px; }
+  #scopeView .kv{ display:flex; justify-content:space-between; font-size:10.5px; border-bottom:1px dotted #2c2c38; padding:3px 0; }
+
+  /* BOTTOM VERB BAR */
+  #verbs{ display:flex; align-items:center; gap:6px; }
+  #verbs .grp{ display:flex; gap:6px; }
+  #verbs .spacer{ flex:1; }
+  .verb[aria-current="true"]{ background:#262635; border-color:#46c2d6; color:#bfeaf2; }
+  #advance{ border-color:#caa23a; color:#e9d08a; font-weight:bold; letter-spacing:1px; }
+
+  /* CHAT DOCK (always-on, bottom of right rail) */
+  #comms{ display:flex; flex-direction:column; min-height:0; padding:0; overflow:hidden; }
+  #comms header{ display:flex; align-items:center; gap:6px; padding:8px; border-bottom:1px solid #2c2c38; }
+  #comms .ctabs{ display:flex; gap:5px; }
+  #comms .ctabs button[aria-current="true"]{ background:#262635; border-color:#46c2d6; }
+  #callbar{ display:none; padding:6px 8px; background:#143038; border-bottom:1px solid #2c2c38; color:#bfeaf2; font-size:11px; }
+  #callbar.on{ display:block; }
+  #chip{ display:none; margin:8px; padding:5px 8px; border:1px solid #46c2d6; border-radius:4px; background:#0f1f24; font-size:11px; color:#bfeaf2; }
+  #chip.on{ display:flex; align-items:center; gap:6px; }
+  #chip .x{ margin-left:auto; cursor:pointer; color:#8fd3df; }
+  #thread{ flex:1; overflow:auto; padding:6px 10px; display:flex; flex-direction:column; }
+  .msg{ margin:8px 0; max-width:78%; } .msg .who{ font-size:9px; letter-spacing:.5px; color:#7e7e92; text-transform:uppercase; }
+  .msg .bub{ border:1px solid #34343f; border-radius:5px; padding:6px 8px; background:#191a24; margin-top:2px; }
+  .msg.you{ align-self:flex-end; } .msg.you .who{ text-align:right; } .msg.alex,.msg.field{ align-self:flex-start; }
+  .msg.you .bub{ background:#1d2230; } .msg.field .bub{ background:#201a24; }
+  #composer{ display:flex; gap:6px; padding:8px; border-top:1px solid #2c2c38; }
+  #composer input{ flex:1; background:#0f0f17; border:1px solid #34343f; border-radius:4px; color:#d6d6e2; padding:7px; font:inherit; min-width:0; }
+
+  .hint{ position:fixed; left:6px; bottom:60px; font-size:10px; color:#6c6c80; max-width:220px; z-index:40; }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- ========================= TOP VITALS RAIL ========================= -->
+  <div id="vitals" class="box">
+    <span class="brand">STATION&nbsp;ZERO</span>
+    <div id="resStrip" class="row"></div>
+    <button id="callBtn">📞 Call Alex</button>
+  </div>
+
+  <!-- ============================ MIDDLE ============================ -->
+  <div class="mid">
+
+    <!-- LEFT RAIL — the world coming at you -->
+    <div id="railLeft" class="rail">
+      <div class="box"><div class="lbl">Rankings · Power Index</div><div id="rankings"></div></div>
+      <div class="box"><div class="lbl">Alerts · needs you</div><div id="alerts"></div></div>
+      <div class="box"><div class="lbl">Public Event Stream</div><div id="events"></div></div>
+    </div>
+
+    <!-- CENTER — the always-on MAP; windows open over it (sized to the map; rails stay) -->
+    <div id="center" class="box">
+      <div class="chanhead"><h2>Map</h2><span class="muted">— click a sector to make it the subject</span></div>
+      <div id="mapGrid"></div>
+
+      <!-- CONSTRUCT · Works inventory -->
+      <div id="inventory" class="winpanel">
+        <div class="winbar"><b>CONSTRUCT · WORKS</b>
+          <span class="muted">your structures, by activity — Alex authors these; ask in Comms to add one</span>
+          <button class="x" onclick="closeWins()">✕</button></div>
+        <div class="invbody">
+          <div id="slots"></div>
+          <aside id="invDetail"></aside>
+        </div>
+        <div id="invFoot"></div>
+        <div class="winhint">drag the bottom-right corner to resize ⤡ · shrink to see the map underneath</div>
+      </div>
+
+      <!-- INTEL · Chronicle -->
+      <div id="intelWin" class="winpanel">
+        <div class="winbar"><b>INTEL · THE CHRONICLE</b>
+          <span class="wintabs">
+            <button data-vol="public" aria-current="true">World Scripture</button>
+            <button data-vol="private">Our Scripture (Alex's telling)</button>
+          </span>
+          <button class="x" onclick="closeWins()">✕</button></div>
+        <div id="chronBody"></div>
+        <div class="winhint">drag the bottom-right corner to resize ⤡ · shrink to see the map underneath</div>
+      </div>
+
+      <!-- COMMS · full history -->
+      <div id="commsWin" class="winpanel">
+        <div class="winbar"><b>COMMS · FULL HISTORY</b>
+          <span class="wintabs">
+            <button data-ctab="alex" aria-current="true">You ↔ Alex</button>
+            <button data-ctab="field">Alex ↔ Field</button>
+          </span>
+          <button class="x" onclick="closeWins()">✕</button></div>
+        <div id="winThread"></div>
+        <div class="winhint">drag the bottom-right corner to resize ⤡ · shrink to see the map underneath</div>
+      </div>
+    </div>
+
+    <!-- RIGHT RAIL — selection + chat -->
+    <div id="railRight" class="rail">
+      <!-- SCOPE = the one shared subject -->
+      <div id="scope" class="box">
+        <div class="lbl">Scope · current subject</div>
+        <div id="scopeView" class="muted">Nothing selected. Click a sector, alert, ranking, or asset.</div>
+      </div>
+
+      <!-- CHAT dock (the text area) -->
+      <div id="comms" class="box">
+        <header>
+          <div class="ctabs">
+            <button data-ctab="alex" aria-current="true">You ↔ Alex</button>
+            <button data-ctab="field">Alex ↔ Field</button>
+          </div>
+        </header>
+        <div id="callbar">● on call with Alex — <span id="callTime">00:03</span> · <a href="#" onclick="hangup();return false;" style="color:#bfeaf2">hang up</a></div>
+        <div id="chip"><span id="chipText"></span><span class="x" onclick="clearSubject()">✕</span></div>
+        <div id="thread"></div>
+        <div id="composer">
+          <input id="msgInput" placeholder="Message Alex…" />
+          <button onclick="sendMsg()">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================= BOTTOM VERB BAR ========================= -->
+  <div id="verbs" class="box">
+    <div class="grp">
+      <button class="verb" data-win="" aria-current="true">▦ Map</button>
+      <button class="verb" data-win="inventory">⚒ Construct</button>
+      <button class="verb" data-win="intelWin">📜 Intel</button>
+    </div>
+    <div class="spacer"></div>
+    <button id="advance" class="placeholder" title="demo only — force the next tick">◈ ADVANCE CYCLE</button>
+    <div class="spacer"></div>
+    <div class="grp">
+      <button class="verb" data-win="commsWin">💬 Comms</button>
+    </div>
+  </div>
+</div>
+
+<!-- (windows now live inside #center, sized to the map; side rails stay visible) -->
+
+<div class="hint">WIREFRAME · functions only. Map · Construct · Intel · Comms open as resizable windows — drag ⤡ to shrink &amp; reveal the map. Esc closes.</div>
+
+<script>
+"use strict";
+/* ===========================================================================
+   STUB DATA — replace loadData() with /api/map/* fetches when wiring for real.
+   =========================================================================== */
+const ACTIVITIES = ['Sustenance','Energy','Materials','Industry','Science','Military'];
+
+const DATA = {
+  stocks: { food:2430, materials:960, energy:318, creation:80 },
+
+  rankings: [
+    {name:'Eden', power:19}, {name:'Aurelia', power:16}, {name:'Voidnav', power:15},
+    {name:'Everbloom', power:13}, {name:'Natlich', power:12}, {name:'ALEX', power:11, you:true},
+    {name:'Xin', power:8}, {name:'Meteoroth', power:6},
+  ],
+
+  alerts: [
+    {text:'⚠ Energy margin negative — 1 structure sleeps next cycle', sev:'bad', subject:{type:'asset', name:'Assembler Hall'}},
+    {text:'⚠ Voidnav massing near your N Gate', sev:'warn', subject:{type:'sector', id:'voidnav'}},
+    {text:'◔ Astral Lab idle — research available', sev:'muted', subject:{type:'asset', name:'Astral Lab'}},
+  ],
+
+  events: [
+    'Voidnav captured (3,-2) from Everbloom',
+    'Eden founded a colony at (-5,4)',
+    'Aurelia & Natlich signed a trade pact',
+    'Xin fortified its eastern border',
+    'ALEX’s War Spire came online',
+    'Everbloom lost (1,5) to starvation',
+    'Meteoroth scouted the southern reach',
+  ],
+
+  sectors: [
+    {id:'home',     nm:"Home · ALEX",        own:'you',       fort:8, dist:0,  of:[]},
+    {id:'ngate',    nm:'N Gate (yours)',     own:'you',       fort:6, dist:0,  of:[]},
+    {id:'nefield',  nm:'Open Field · NE',    own:'unclaimed', fort:0, dist:2,  of:[]},
+    {id:'border',   nm:'Contested Border',   own:'unclaimed', fort:0, dist:4,  of:[]},
+    {id:'voidnav',  nm:'Voidnav Front',      own:'Voidnav',   fort:3, dist:6,  of:[]},
+    {id:'everbloom',nm:'Everbloom',          own:'Everbloom', fort:5, dist:8,  of:['Voidnav']},
+    {id:'aurelia',  nm:'Aurelia',            own:'Aurelia',   fort:9, dist:9,  of:[]},
+    {id:'eden',     nm:'Eden',               own:'Eden',      fort:12,dist:11, of:['Aurelia']},
+  ],
+
+  assets: [
+    {name:'Hexfield Farm', act:'Sustenance', out:{r:'food',a:18},      upF:0, upE:4, dormant:false, loc:'home',     cp:20, profile:{Output:16,Efficiency:2,Resilience:1,Special:1}},
+    {name:'Bloom Pasture', act:'Sustenance', out:{r:'food',a:12},      upF:0, upE:3, dormant:false, loc:'NW field', cp:16, profile:{Output:10,Efficiency:4,Resilience:1,Special:1}},
+    {name:'Solar Bloom',   act:'Energy',     out:{r:'energy',a:20},    upF:2, upE:0, dormant:false, loc:'home',     cp:22, profile:{Output:18,Efficiency:0,Resilience:2,Special:2}},
+    {name:'Ore Forge',     act:'Materials',  out:{r:'materials',a:14}, upF:2, upE:5, dormant:false, loc:'E ridge',  cp:20, profile:{Output:12,Efficiency:3,Resilience:4,Special:1}},
+    {name:'Assembler Hall',act:'Industry',   out:{r:'materials',a:10}, upF:2, upE:6, dormant:true,  loc:'E ridge',  cp:18, profile:{Output:14,Efficiency:0,Resilience:2,Special:2}},
+    {name:'Astral Lab',    act:'Science',    out:{r:'research',a:6},   upF:2, upE:4, dormant:false, loc:'S spur',   cp:16, profile:{Output:6,Efficiency:6,Resilience:2,Special:2}},
+    {name:'War Spire',     act:'Military',   out:{r:'force',a:20},     upF:4, upE:6, dormant:false, loc:'N gate',   cp:30, profile:{Output:16,Efficiency:2,Resilience:8,Special:4}},
+  ],
+
+  scripture: {
+    public:
+      "<p><b>Cycle 41 — The Northern Reaches.</b> Voidnav fleets pressed the Everbloom border and seized the (3,-2) holdfast. Everbloom's western colonies fell quiet.</p>"+
+      "<p><b>Cycle 40.</b> Eden continued its quiet expansion, founding a fourth colony beyond the Aurelian screen. Aurelia and Natlich formalized a grain pact.</p>"+
+      "<p><b>Cycle 38.</b> ALEX's holdings reached sixteen sectors; a war-spire was raised at the northern gate.</p>",
+    private:
+      "<p class='voice'><b>Cycle 41 — Alex's log.</b> We didn't lose ground at the border — we let Voidnav overextend into it. Their spearhead is now six hexes from supply. I want the war-spire finished before they notice.</p>"+
+      "<p class='voice'><b>Cycle 40.</b> Eden keeps growing and nobody's stopping them. I flagged it for you twice. We are NOT the ones who should be policing Aurelia's grain deals.</p>"+
+      "<p class='voice'><b>Cycle 38.</b> Sixteen sectors. Quietly proud of this. Energy's tight though — if you keep asking me to build, something's going to sleep.</p>",
+  },
+
+  fieldLogs: [
+    {who:'Alex → Voidnav', text:'Pull back from the N gate and I won’t make this expensive for you.'},
+    {who:'Voidnav → Alex', text:'The gate’s contested ground. Make me an offer in materials.'},
+    {who:'Alex → Aurelia', text:'Grant me overflight to reach Eden and I’ll keep your grain routes off my target list.'},
+  ],
+};
+
+/* ===========================================================================
+   STATE + helpers
+   =========================================================================== */
+const state = { subject:null, commsTab:'alex', onCall:false, chronVol:'public' };
+const $  = (id)=>document.getElementById(id);
+const fmt = (n)=> (typeof n==='number') ? n.toLocaleString('en-US') : n;
+const arrow = (n)=> n>0 ? `<span class="up">▲ +${n}</span>` : (n<0 ? `<span class="down">▼ ${n}</span>` : `<span class="muted">▪ 0</span>`);
+
+const AXIS_COLOR = { Output:'#46c2d6', Efficiency:'#5fd08a', Resilience:'#e9b44c', Special:'#cdbce6' };
+function axisBars(p){
+  const max = Math.max(1, ...Object.values(p));
+  return Object.keys(p).map(k=>`<div class="axis"><span class="an">${k}</span>
+    <span class="bar"><i style="width:${Math.round((p[k]/max)*100)}%;background:${AXIS_COLOR[k]||'#46c2d6'}"></i></span>
+    <span class="av">${p[k]}</span></div>`).join('');
+}
+function tradeoffRead(p){
+  const total = Object.values(p).reduce((s,n)=>s+n,0)||1, f=k=>(p[k]||0)/total;
+  if(f('Output')>=0.6)     return 'Output-heavy — strong yield, thin armor, pricey upkeep.';
+  if(f('Resilience')>=0.3) return 'Hardened — survives raids, but costs more to field.';
+  if(f('Efficiency')>=0.3) return 'Lean — cheap to run, modest output.';
+  if(f('Special')>=0.3)    return 'Specialized — leans on its domain trick over raw output.';
+  return 'Balanced — no glaring weakness, no standout strength.';
+}
+
+function margins(){
+  let f=0,e=0,m=0;
+  for(const x of DATA.assets){ if(x.dormant) continue;
+    if(x.out.r==='food') f+=x.out.a; if(x.out.r==='energy') e+=x.out.a; if(x.out.r==='materials') m+=x.out.a;
+    f-=x.upF; e-=x.upE;
+  }
+  return {food:f, energy:e, materials:m, dormant:DATA.assets.filter(a=>a.dormant).length};
+}
+
+/* ===========================================================================
+   RENDER — persistent frame
+   =========================================================================== */
+function renderVitals(){
+  const mg = margins(), s = DATA.stocks;
+  $('resStrip').innerHTML = [
+    ['FOOD', s.food, mg.food],['MATERIALS', s.materials, mg.materials],
+    ['ENERGY', s.energy, mg.energy],['CREATION', s.creation, '+16/cyc']
+  ].map(([k,v,d])=>`<div class="res"><small>${k}</small><b>${fmt(v)}</b>
+     <span class="mg">${typeof d==='number'?arrow(d):'<span class="up">'+d+'</span>'}</span></div>`).join('');
+}
+function renderRankings(){
+  $('rankings').innerHTML = DATA.rankings.map((r,i)=>
+    `<div class="row" style="justify-content:space-between;padding:2px 0;${r.you?'color:#46c2d6':''}">
+       <span>${i+1}. ${r.name}${r.you?' (you)':''}</span><span>${r.power}</span></div>`).join('');
+}
+function renderAlerts(){
+  $('alerts').innerHTML = DATA.alerts.map((a,i)=>
+    `<div class="row ${a.sev}" style="padding:3px 0;cursor:pointer" onclick="alertClick(${i})">${a.text}</div>`).join('');
+}
+function renderEvents(){
+  $('events').innerHTML = DATA.events.map(e=>`<div class="muted" style="padding:2px 0">› ${e}</div>`).join('');
+}
+function renderMap(){
+  $('mapGrid').innerHTML = DATA.sectors.map(s=>{
+    const cls = s.own==='you'?'you':(s.own==='unclaimed'?'free':'rival');
+    return `<div class="sector" data-id="${s.id}" onclick="sectorClick('${s.id}')">
+       <div class="nm">${s.nm}</div>
+       <div>
+         <div class="own ${cls}">${s.own==='you'?'◆ yours':(s.own==='unclaimed'?'○ unclaimed':'▲ '+s.own)}</div>
+         <div class="sub">fort ${s.fort}${s.dist?(' · dist '+s.dist):''}${s.of.length?(' · cross '+s.of.join('+')):''}</div>
+       </div></div>`;
+  }).join('');
+  reselect();
+}
+
+/* ===========================================================================
+   WINDOWS — Construct / Intel / Comms (one at a time, resizable, over the map)
+   =========================================================================== */
+const WINS = ['inventory','intelWin','commsWin'];
+function showWin(win){                       // '' = map (close all)
+  WINS.forEach(w=>{ const el=$(w); if(el) el.classList.remove('on'); });
+  if(win){
+    const el=$(win); if(el) el.classList.add('on');
+    if(win==='inventory') renderInventory();
+    else if(win==='intelWin') renderChronicle();
+    else if(win==='commsWin') renderThread();
+  }
+  document.querySelectorAll('.verb').forEach(v=>v.setAttribute('aria-current',(v.dataset.win||'')===win?'true':'false'));
+}
+function closeWins(){ showWin(''); }
+window.showWin=showWin; window.closeWins=closeWins;
+
+/* ---- CONSTRUCT · Works inventory (read-only roster + trade-off inspector) ---- */
+function renderInventory(){
+  const rows = ACTIVITIES.map(act=>{
+    const items = DATA.assets.filter(a=>a.act===act);
+    let prod=0, up=0; items.forEach(a=>{ if(!a.dormant){ prod+=a.out.a; up+=a.upF+a.upE; }});
+    const slots = items.map(a=>`
+      <div class="slot ${a.dormant?'dormant':''}" title="${a.name}" onclick="invSelect('${a.name}')">
+        <div class="dot ${a.dormant?'d':''}"></div><span>SPR</span><div class="sn">${a.name.split(' ')[0]}</div>
+      </div>`).join('');
+    return `<div class="invrow"><div class="rowlabel">${act}<br><span class="muted" style="font-size:9px">+${prod}/−${up}</span></div>
+       <div class="slotline">${slots || '<span class="muted" style="font-size:10px">— none yet —</span>'}</div></div>`;
+  }).join('');
+  $('slots').innerHTML = rows;
+  const mg = margins();
+  $('invFoot').innerHTML = `<b>Civ margin / cycle</b> — Food ${arrow(mg.food)} · Energy ${arrow(mg.energy)} · Materials ${arrow(mg.materials)} · <span class="muted">${mg.dormant} dormant</span>`;
+  invDetailDefault();
+}
+function invDetailDefault(){ $('invDetail').innerHTML = `<div class="lbl">Detail</div><div class="muted">Click a structure to inspect it and make it the subject. Alex authors new ones — ask in Comms.</div>`; }
+function invSelect(name){
+  setSubject({type:'asset', name});
+  const a = DATA.assets.find(x=>x.name===name) || {};
+  $('invDetail').innerHTML = `<div class="big">${a.name}${a.dormant?' 💤 dormant':''}</div>
+    <div class="kv"><span>Activity</span><span>${a.act}</span></div>
+    <div class="kv"><span>Output</span><span>+${a.out.a} ${a.out.r}</span></div>
+    <div class="kv"><span>Upkeep</span><span>${a.upF}f / ${a.upE}e</span></div>
+    <div class="kv"><span>Location</span><span>${a.loc}</span></div>
+    <div class="lbl" style="margin:9px 0 5px">Creation trade-offs · ${a.cp||'—'} CP</div>
+    ${axisBars(a.profile||{Output:0,Efficiency:0,Resilience:0,Special:0})}
+    <div class="muted" style="margin-top:5px;font-size:10px">${tradeoffRead(a.profile||{})}</div>`;
+}
+window.invSelect = invSelect;
+
+/* ---- INTEL · the Chronicle (public vs private scripture) ---- */
+function renderChronicle(){ $('chronBody').innerHTML = DATA.scripture[state.chronVol]; }
+
+/* ===========================================================================
+   SUBJECT (scope) — the one shared focus
+   =========================================================================== */
+function setSubject(subj){ state.subject = subj; renderScope(); renderChip(); reselect(); }
+function clearSubject(){ state.subject=null; renderScope(); renderChip(); reselect(); }
+function subjectLabel(s){
+  if(!s) return '';
+  if(s.type==='sector'){ const sec=DATA.sectors.find(x=>x.id===s.id); return sec?sec.nm:s.id; }
+  return s.name||'subject';
+}
+function renderScope(){
+  const s = state.subject;
+  if(!s){ $('scopeView').className='muted'; $('scopeView').textContent='Nothing selected. Click a sector, alert, ranking, or asset.'; return; }
+  $('scopeView').className='';
+  if(s.type==='sector'){
+    const sec = DATA.sectors.find(x=>x.id===s.id) || {};
+    $('scopeView').innerHTML = `<div class="big">${sec.nm||s.id}</div>
+      <div class="kv"><span>Owner</span><span>${sec.own}</span></div>
+      <div class="kv"><span>Fortification</span><span>${sec.fort}</span></div>
+      <div class="kv"><span>Distance</span><span>${sec.dist} hex</span></div>
+      <div class="kv"><span>Strike path</span><span>${sec.of && sec.of.length? 'needs '+sec.of.join('+')+' overflight':'clear'}</span></div>`;
+  } else if(s.type==='asset'){
+    const a = DATA.assets.find(x=>x.name===s.name) || {};
+    $('scopeView').innerHTML = `<div class="big">${a.name}${a.dormant?' 💤 dormant':''}</div>
+      <div class="kv"><span>Activity</span><span>${a.act}</span></div>
+      <div class="kv"><span>Output</span><span>+${a.out.a} ${a.out.r}</span></div>
+      <div class="kv"><span>Upkeep</span><span>${a.upF} food / ${a.upE} energy</span></div>
+      <div class="kv"><span>Location</span><span>${a.loc}</span></div>`;
+  }
+}
+function renderChip(){
+  const chip=$('chip');
+  if(state.subject){ chip.className='on'; $('chipText').textContent='↳ re: '+subjectLabel(state.subject); }
+  else chip.className='';
+}
+function reselect(){
+  document.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
+  const s = state.subject; if(!s) return;
+  if(s.type==='sector'){ const el=document.querySelector(`.sector[data-id="${s.id}"]`); if(el) el.classList.add('sel'); }
+}
+
+/* ===========================================================================
+   INTERACTIONS
+   =========================================================================== */
+function sectorClick(id){ setSubject({type:'sector', id}); }
+window.sectorClick = sectorClick;
+function alertClick(i){ const a=DATA.alerts[i]; if(a.subject) setSubject(a.subject); }
+window.alertClick = alertClick;
+window.clearSubject = clearSubject;
+
+/* ---- chat dock (always present in the right rail) ---- */
+function openComms(tab){ if(tab) setCommsTab(tab); renderChip(); const i=$('msgInput'); if(i) i.focus(); }
+window.openComms=openComms;
+function setCommsTab(tab){
+  state.commsTab = tab;
+  document.querySelectorAll('[data-ctab]').forEach(b=>b.setAttribute('aria-current', b.dataset.ctab===tab?'true':'false'));
+  renderThread();
+}
+function renderThread(){
+  const html = (state.commsTab==='field')
+    ? DATA.fieldLogs.map(m=>`<div class="msg field"><div class="who">${m.who}</div><div class="bub">${m.text}</div></div>`).join('')
+    : (threadHtml || `<div class="msg"><div class="who">Alex</div><div class="bub">I'm running the civ. Point me at something and tell me what you want.</div></div>`);
+  for(const id of ['thread','winThread']){ const el=$(id); if(el){ el.innerHTML = html; el.scrollTop = el.scrollHeight; } }
+}
+let threadHtml = '';
+function pushMsg(cls, who, text){
+  threadHtml += `<div class="msg ${cls}"><div class="who">${who}</div><div class="bub">${text}</div></div>`;
+  if(state.commsTab==='alex') renderThread();
+}
+function sendMsg(){
+  const t = $('msgInput').value.trim(); if(!t) return;
+  $('msgInput').value='';
+  pushMsg('you','You',t);
+  const subj = state.subject ? subjectLabel(state.subject) : null;
+  let reply = subj ? `${subj} — got it. ${cannedAbout(state.subject)}`
+                   : `On it. (Tip: select something so "this/here/them" is unambiguous.)`;
+  if(/\b(build|forge|create|make|construct)\b/i.test(t)){
+    DATA.assets.push({name:'New Structure', act:'Energy', out:{r:'energy',a:8}, upF:1, upE:2, dormant:false, loc:'(placing)', cp:12, profile:{Output:8,Efficiency:2,Resilience:1,Special:1}});
+    renderVitals(); if($('inventory').classList.contains('on')) renderInventory();
+    reply = `On it — I'm authoring it now. It'll show up in Construct once it's placed.`;
+  }
+  setTimeout(()=>pushMsg('alex','Alex',reply), 250);
+}
+window.sendMsg = sendMsg;
+function cannedAbout(s){
+  if(s.type==='sector'){ const sec=DATA.sectors.find(x=>x.id===s.id)||{};
+    if(sec.own==='you') return `That's ours — fort ${sec.fort}. Want me to reinforce it?`;
+    if(sec.own==='unclaimed') return `Unclaimed and ${sec.dist} hex out. I can expand there next cycle.`;
+    return `${sec.own}, ${sec.dist} hex out, fort ${sec.fort}${sec.of.length?` — but the strike crosses ${sec.of.join('+')}, I'd need overflight first`:`, clear shot`}.`;
+  }
+  if(s.type==='asset'){ const a=DATA.assets.find(x=>x.name===s.name)||{};
+    return a.dormant ? `It's asleep — energy's negative. Free up upkeep and I'll wake it.` : `Running fine: +${a.out.a} ${a.out.r} for ${a.upF}f/${a.upE}e.`;
+  }
+  return `Noted.`;
+}
+
+/* ---- Call (stub) ---- */
+function toggleCall(){
+  state.onCall = !state.onCall;
+  $('callBtn').classList.toggle('live', state.onCall);
+  $('callBtn').textContent = state.onCall ? '● On call — tap to hang up' : '📞 Call Alex';
+  $('callbar').classList.toggle('on', state.onCall);
+  if(state.onCall) openComms('alex');
+}
+function hangup(){ if(state.onCall) toggleCall(); }
+window.hangup = hangup;
+
+/* ===========================================================================
+   BOOT
+   =========================================================================== */
+function loadData(){ /* stub now; later: Promise.all fetches → DATA */ }
+function init(){
+  loadData();
+  renderVitals(); renderRankings(); renderAlerts(); renderEvents(); renderMap(); renderThread();
+
+  // bottom verbs: each opens its window (or Map = close all). Click an open one to close.
+  document.querySelectorAll('.verb').forEach(v=> v.addEventListener('click', ()=>{
+    const w = v.dataset.win || '';
+    const isOpen = w && $(w) && $(w).classList.contains('on');
+    showWin(isOpen ? '' : w);
+  }));
+
+  // tabs
+  document.querySelectorAll('#comms .ctabs button, #commsWin .wintabs button')
+    .forEach(b=> b.addEventListener('click', ()=>setCommsTab(b.dataset.ctab)) );
+  document.querySelectorAll('#intelWin .wintabs button').forEach(b=> b.addEventListener('click', ()=>{
+    state.chronVol = b.dataset.vol;
+    document.querySelectorAll('#intelWin .wintabs button').forEach(x=>x.setAttribute('aria-current', x===b?'true':'false'));
+    renderChronicle();
+  }));
+
+  $('callBtn').addEventListener('click', toggleCall);
+  $('msgInput').addEventListener('keydown', e=>{ if(e.key==='Enter') sendMsg(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeWins(); });
+}
+init();
+</script>
+</body>
+</html>

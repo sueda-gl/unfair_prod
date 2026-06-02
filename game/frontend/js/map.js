@@ -1,8 +1,25 @@
 import state from './state.js';
 import { getNeighbors } from './hex.js';
-import { getTerrainSprite, getInteriorSprite } from './tiles.js';
+import { getAffinitySprite, getInteriorSprite } from './tiles.js';
 import { getAgentBorderTile } from './agents.js';
 import { fetchMap } from './network.js';
+
+// Aurelia renders as a concrete / industrial space platform — overrides the
+// default green-interior + colored-border sprite logic for that civ only.
+const AURELIA_CONCRETE = ['hex_stone', 'hex_stone', 'hex_plain1', 'hex_plain1', 'hex_platform', 'hex_grid'];
+function aureliaSprite(q, r) {
+    const h = Math.abs((q * 73856093) ^ (r * 19349663));
+    return AURELIA_CONCRETE[h % AURELIA_CONCRETE.length];
+}
+
+// Everbloom renders SOLELY from three dreamy tiles (green-weighted). Pools are
+// added on the green (earthtilecorrect) tiles by structures.drawEverbloomPools.
+// Greens land at indices 0,1,4 -> hash%6 in {0,1,4}.
+const EVERBLOOM_TILES = ['earthtilecorrect', 'earthtilecorrect', '9', '7', 'earthtilecorrect', '9'];
+function everbloomSprite(q, r) {
+    const h = Math.abs((q * 73856093) ^ (r * 19349663));
+    return EVERBLOOM_TILES[h % EVERBLOOM_TILES.length];
+}
 
 export async function loadWorldMap() {
     const serverTiles = await fetchMap();
@@ -32,6 +49,7 @@ export async function loadWorldMap() {
             r: tile.r,
             tile: spriteTile,
             terrain: tile.terrain,
+            affinity: tile.affinity,
             owner_id: tile.owner_id,
             owner_name: tile.owner_name,
             fortification: tile.fortification || 0,
@@ -47,19 +65,24 @@ export async function loadWorldMap() {
 }
 
 function pickSpriteForOwnedTile(tile, lookup) {
+    if (tile.owner_id === 'aurelia') return aureliaSprite(tile.q, tile.r);
+    if (tile.owner_id === 'everbloom') return everbloomSprite(tile.q, tile.r);
     const isBorder = getNeighbors(tile.q, tile.r).some(n => {
         const neighbor = lookup.get(`${n.q},${n.r}`);
         return !neighbor || neighbor.owner_id !== tile.owner_id;
     });
 
     if (isBorder) {
-        return getAgentBorderTile(tile.owner_id) || getTerrainSprite(tile.terrain, tile.q, tile.r);
+        return getAgentBorderTile(tile.owner_id) || getAffinitySprite(tile.affinity, tile.q, tile.r);
     }
 
     // Interior: mostly earth tiles, terrain adds occasional variety
     const hash = Math.abs((tile.q * 73856093) ^ (tile.r * 19349663));
-    if (hash % 5 === 0 && tile.terrain !== 'barren') {
-        return getTerrainSprite(tile.terrain, tile.q, tile.r);
+    if (hash % 6 === 3) return 'kawai';   // sprinkle kawai tree-tiles for variety
+    if (hash % 7 === 2) return 'vibe1';   // vibrant jewel tiles — mood test
+    if (hash % 7 === 5) return 'vibe2';
+    if (hash % 5 === 0 && tile.affinity && tile.affinity !== 'none') {
+        return getAffinitySprite(tile.affinity, tile.q, tile.r);
     }
     return getInteriorSprite(tile.q, tile.r);
 }
@@ -87,6 +110,7 @@ export function updateSingleTile(tileData) {
             r: tileData.r,
             tile: spriteTile,
             terrain: tileData.terrain,
+            affinity: tileData.affinity,
             owner_id: tileData.owner_id,
             owner_name: tileData.owner_name,
             fortification: tileData.fortification || 0,
@@ -119,18 +143,23 @@ export function updateSingleTile(tileData) {
 }
 
 function pickSpriteForUpdate(tile, lookup) {
+    if (tile.owner_id === 'aurelia') return aureliaSprite(tile.q, tile.r);
+    if (tile.owner_id === 'everbloom') return everbloomSprite(tile.q, tile.r);
     const isBorder = getNeighbors(tile.q, tile.r).some(n => {
         const neighbor = lookup.get(`${n.q},${n.r}`);
         return !neighbor || neighbor.owner_id !== tile.owner_id;
     });
 
     if (isBorder) {
-        return getAgentBorderTile(tile.owner_id) || getTerrainSprite(tile.terrain, tile.q, tile.r);
+        return getAgentBorderTile(tile.owner_id) || getAffinitySprite(tile.affinity, tile.q, tile.r);
     }
 
     const hash = Math.abs((tile.q * 73856093) ^ (tile.r * 19349663));
-    if (hash % 5 === 0 && tile.terrain !== 'barren') {
-        return getTerrainSprite(tile.terrain, tile.q, tile.r);
+    if (hash % 6 === 3) return 'kawai';   // sprinkle kawai tree-tiles for variety
+    if (hash % 7 === 2) return 'vibe1';   // vibrant jewel tiles — mood test
+    if (hash % 7 === 5) return 'vibe2';
+    if (hash % 5 === 0 && tile.affinity && tile.affinity !== 'none') {
+        return getAffinitySprite(tile.affinity, tile.q, tile.r);
     }
     return getInteriorSprite(tile.q, tile.r);
 }
@@ -140,6 +169,8 @@ function recomputeNeighborSprites(q, r) {
         const key = `${n.q},${n.r}`;
         const tile = state.mapLookup?.get(key);
         if (!tile || !tile.owner_id) return;
+        if (tile.owner_id === 'aurelia') { tile.tile = aureliaSprite(n.q, n.r); return; }
+        if (tile.owner_id === 'everbloom') { tile.tile = everbloomSprite(n.q, n.r); return; }
 
         const isBorder = getNeighbors(n.q, n.r).some(nn => {
             const neighbor = state.mapLookup?.get(`${nn.q},${nn.r}`);
@@ -147,11 +178,11 @@ function recomputeNeighborSprites(q, r) {
         });
 
         if (isBorder) {
-            tile.tile = getAgentBorderTile(tile.owner_id) || getTerrainSprite(tile.terrain, n.q, n.r);
+            tile.tile = getAgentBorderTile(tile.owner_id) || getAffinitySprite(tile.affinity, n.q, n.r);
         } else {
             const hash = Math.abs((n.q * 73856093) ^ (n.r * 19349663));
-            if (hash % 5 === 0 && tile.terrain !== 'barren') {
-                tile.tile = getTerrainSprite(tile.terrain, n.q, n.r);
+            if (hash % 5 === 0 && tile.affinity && tile.affinity !== 'none') {
+                tile.tile = getAffinitySprite(tile.affinity, n.q, n.r);
             } else {
                 tile.tile = getInteriorSprite(n.q, n.r);
             }

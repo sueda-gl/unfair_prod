@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Space structures — on real tiles</title>
+<style>
+  body{ margin:0; background:#0a0c16; color:#9fb6c9; font-family:'Courier New',monospace; padding:36px; }
+  h1{ font-size:14px; color:#8fd; letter-spacing:2px; margin:0 0 6px; }
+  p{ font-size:12px; color:#6a7a8a; margin:0 0 26px; }
+  .row{ display:flex; flex-wrap:wrap; gap:30px; align-items:flex-end; }
+  .cell{ position:relative; width:210px; height:210px; }
+  .tile{ position:absolute; left:50%; top:112px; transform:translate(-50%,-50%);
+         width:150px; image-rendering:pixelated; image-rendering:crisp-edges; }
+  .spr{ position:absolute; left:50%; transform:translateX(-50%);
+        image-rendering:pixelated; image-rendering:crisp-edges; }
+  .lab{ position:absolute; bottom:0; left:0; width:100%; text-align:center; font-size:11px; color:#7a8a9a; }
+  .lab b{ color:#cfe; }
+</style></head>
+<body>
+  <h1>WHIMSICAL SPACE STRUCTURES — ON REAL TILES</h1>
+  <p>PixelEngine / Nano-Banana-Pro, fox-perspective, 16-color, chunky-downscaled, transparent. Bottom-anchored on the game's actual hex tiles at ~115px.</p>
+  <div class="row" id="row"></div>
+  <script>
+    const TILE='hex_nature_1.png';
+    // [spriteFile, label, widthPx]
+    const cells=[
+      ['assets/island3/bld_keep.png',    'keep · gold palace', 120],
+      ['assets/island3/bld_reactor.png', 'reactor · energy',   112],
+      ['assets/island3/bld_lab.png',     'lab · science',      112],
+      ['assets/island3/bld_forge.png',   'forge · industry',   108],
+      ['assets/island3/bld_spire.png',   'spire · military',   100],
+      ['assets/island3/bld_grove.png',   'grove · crystal',    96],
+      ['assets/island3/pe_test_castle.png','castle · tower',   112],
+    ];
+    const row=document.getElementById('row');
+    for(const [spr,label,bw] of cells){
+      const c=document.createElement('div'); c.className='cell';
+      const t=document.createElement('img'); t.className='tile'; t.src='tiles/'+TILE;
+      t.onerror=()=>{ t.style.outline='1px dashed #444'; };
+      c.appendChild(t);
+      const b=document.createElement('img'); b.className='spr'; b.src=spr; b.style.width=bw+'px';
+      b.onload=()=>{ const h=b.naturalHeight/b.naturalWidth*bw; b.style.top=(112+10-h)+'px'; };
+      c.appendChild(b);
+      const l=document.createElement('div'); l.className='lab'; l.innerHTML='<b>'+label.split(' · ')[0]+'</b> · '+label.split(' · ')[1];
+      c.appendChild(l);
+      row.appendChild(c);
+    }
+  </script>
+</body></html>

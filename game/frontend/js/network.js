@@ -67,4 +67,10 @@ export async function fetchEvents(limit = 50) {
     return res.json();
 }
 
+export async function fetchEntities() {
+    const res = await fetch(`${API_URL}/api/map/entities`);
+    if (!res.ok) throw new Error(`Failed to fetch entities: ${res.status}`);
+    return res.json();
+}
+
 export { API_URL, WS_URL };

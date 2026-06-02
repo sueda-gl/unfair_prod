@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Command Center · Kawaii Sticker Club</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* candy pastels */
+    --pink:#ffc2dd;
+    --pink-deep:#ff9ec4;
+    --lavender:#d9c9ff;
+    --lavender-deep:#bda6ff;
+    --mint:#c4f0df;
+    --mint-deep:#8fe0c0;
+    --peach:#ffe0c2;
+    --peach-deep:#ffc79a;
+    --cream:#fff6e6;
+    --paper:#fffaf3;
+
+    --ink:#6b5876;        /* soft plum text */
+    --ink-soft:#9d8aab;
+    --line:#f0d7e6;       /* border tint */
+    --window-border:#ffffff;
+
+    --shadow:0 10px 24px rgba(196,143,180,.28);
+    --shadow-sm:0 4px 10px rgba(196,143,180,.22);
+    --radius:18px;
+    --radius-sm:13px;
+
+    --font-display:'Baloo 2', system-ui, sans-serif;
+    --font-body:'Nunito', system-ui, sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:var(--font-body);
+    color:var(--ink);
+    overflow:hidden;
+    /* pastel grid over a candy gradient */
+    background-color:#ffeef6;
+    background-image:
+      linear-gradient(rgba(255,255,255,.55) 2px, transparent 2px),
+      linear-gradient(90deg, rgba(255,255,255,.55) 2px, transparent 2px),
+      linear-gradient(rgba(217,201,255,.30) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(196,240,223,.30) 1px, transparent 1px),
+      radial-gradient(1200px 800px at 12% 18%, var(--lavender) 0%, transparent 55%),
+      radial-gradient(1000px 700px at 0% 100%, var(--mint) 0%, transparent 50%),
+      linear-gradient(135deg, #ffe3f1 0%, #fdf0ff 45%, #e9fbf3 100%);
+    background-size:
+      48px 48px, 48px 48px,
+      16px 16px, 16px 16px,
+      100% 100%, 100% 100%, 100% 100%;
+  }
+
+  /* ---------- decorative floating stickers on the left canvas ---------- */
+  .desktop{
+    position:fixed; inset:0;
+    overflow:hidden;
+  }
+  .sticker{
+    position:absolute;
+    font-size:46px;
+    filter:drop-shadow(0 6px 8px rgba(150,110,150,.22));
+    user-select:none;
+    animation:bob 6s ease-in-out infinite;
+  }
+  @keyframes bob{
+    0%,100%{transform:translateY(0) rotate(var(--rot,0deg));}
+    50%{transform:translateY(-12px) rotate(var(--rot,0deg));}
+  }
+  .desk-card{
+    position:absolute;
+    background:var(--paper);
+    border:4px solid #fff;
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    padding:14px 16px;
+    font-family:var(--font-display);
+    font-weight:700;
+    color:var(--ink);
+    transform:rotate(var(--rot,0deg));
+  }
+  .desk-card .dc-bar{
+    display:flex; gap:6px; margin-bottom:10px;
+  }
+  .desk-card .dc-bar i{
+    width:11px;height:11px;border-radius:50%;display:block;
+  }
+  .dot-pink{background:var(--pink-deep);}
+  .dot-yel{background:var(--peach-deep);}
+  .dot-mint{background:var(--mint-deep);}
+  .desk-card .dc-title{font-size:15px;letter-spacing:.3px;}
+  .desk-card .dc-sub{font-family:var(--font-body);font-weight:600;font-size:12px;color:var(--ink-soft);margin-top:2px;}
+
+  /* ===================== COMMAND CENTER WINDOW ===================== */
+  .cc{
+    position:fixed;
+    top:18px; right:18px; bottom:18px;
+    width:420px;
+    background:var(--paper);
+    border:4px solid var(--window-border);
+    border-radius:24px;
+    box-shadow:0 22px 50px rgba(184,120,170,.38);
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+  /* a soft candy ring just inside the white border */
+  .cc::before{
+    content:"";
+    position:absolute; inset:0;
+    border-radius:20px;
+    border:2px solid var(--line);
+    pointer-events:none;
+    z-index:2;
+  }
+
+  /* -------- title bar (kawaii window chrome) -------- */
+  .titlebar{
+    flex:0 0 auto;
+    background:linear-gradient(180deg, var(--pink) 0%, var(--pink-deep) 100%);
+    padding:9px 14px;
+    display:flex; align-items:center; gap:9px;
+    border-bottom:3px solid #fff;
+  }
+  .tb-dots{display:flex; gap:7px;}
+  .tb-dots i{
+    width:13px;height:13px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.85);
+    display:block;
+  }
+  .tb-dots .d1{background:#ff7fb0;}
+  .tb-dots .d2{background:#ffd27f;}
+  .tb-dots .d3{background:#8fe0c0;}
+  .tb-name{
+    font-family:var(--font-display); font-weight:800;
+    color:#fff; font-size:14px; letter-spacing:.4px;
+    text-shadow:0 1px 0 rgba(214,108,160,.5);
+    margin-left:2px;
+  }
+  .tb-ico{margin-left:auto; font-size:16px;}
+
+  /* -------- HEADER (ALEX) — stays visible -------- */
+  .header{
+    flex:0 0 auto;
+    padding:16px 16px 14px;
+    display:flex; align-items:center; gap:13px;
+    background:
+      radial-gradient(120px 80px at 85% -10%, var(--lavender) 0%, transparent 70%),
+      var(--cream);
+    border-bottom:3px dashed var(--line);
+  }
+  .avatar{
+    width:58px;height:58px;flex:0 0 auto;
+    border-radius:20px;
+    background:linear-gradient(150deg, var(--lavender) 0%, var(--mint) 100%);
+    border:3px solid #fff;
+    box-shadow:var(--shadow-sm);
+    display:grid; place-items:center;
+    position:relative;
+  }
+  .avatar canvas{
+    width:42px;height:42px;
+    image-rendering:pixelated;
+    border-radius:11px;
+  }
+  .avatar .mono{
+    font-family:var(--font-display); font-weight:800;
+    font-size:26px; color:#fff;
+    text-shadow:0 2px 0 rgba(150,110,170,.35);
+  }
+  .avatar .ears{
+    position:absolute; top:-9px; left:50%; transform:translateX(-50%);
+    font-size:16px;
+  }
+  .hd-text{min-width:0;}
+  .hd-name{
+    font-family:var(--font-display); font-weight:800;
+    font-size:23px; line-height:1; color:var(--ink);
+    display:flex; align-items:center; gap:7px;
+  }
+  .badge-online{
+    font-family:var(--font-body); font-weight:800;
+    font-size:10px; color:#3aa07a;
+    background:var(--mint); border:2px solid var(--mint-deep);
+    border-radius:999px; padding:2px 8px;
+    display:inline-flex; align-items:center; gap:4px;
+  }
+  .badge-online::before{
+    content:""; width:6px;height:6px;border-radius:50%;
+    background:#3aa07a; display:block;
+    box-shadow:0 0 0 3px rgba(58,160,122,.25);
+  }
+  .hd-sub{
+    font-weight:700; font-size:12px; color:var(--ink-soft);
+    margin-top:5px;
+  }
+  .hd-tiles{
+    margin-top:7px;
+    font-family:var(--font-display); font-weight:700;
+    font-size:12px; color:#c06aa0;
+    background:var(--pink); border:2px solid var(--pink-deep);
+    border-radius:999px; padding:3px 10px;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+
+  /* -------- RESOURCES (sticker badges) — stays visible -------- */
+  .resources{
+    flex:0 0 auto;
+    padding:13px 14px 14px;
+    display:grid; grid-template-columns:1fr 1fr; gap:10px;
+    background:var(--paper);
+    border-bottom:3px solid var(--line);
+  }
+  .res{
+    position:relative;
+    border-radius:var(--radius-sm);
+    border:3px solid #fff;
+    box-shadow:var(--shadow-sm);
+    padding:9px 11px 9px 46px;
+    display:flex; flex-direction:column; justify-content:center;
+    min-height:52px;
+  }
+  .res .emoji{
+    position:absolute; left:8px; top:50%; transform:translateY(-50%);
+    width:30px;height:30px;border-radius:11px;
+    display:grid; place-items:center; font-size:17px;
+    background:rgba(255,255,255,.7);
+    border:2px solid rgba(255,255,255,.9);
+  }
+  .res .lbl{
+    font-family:var(--font-body); font-weight:800;
+    font-size:10px; letter-spacing:.6px; text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+  .res .val{
+    font-family:var(--font-display); font-weight:800;
+    font-size:21px; line-height:1; color:var(--ink); margin-top:2px;
+  }
+  .res.food{background:linear-gradient(160deg,#fff,var(--mint));}
+  .res.energy{background:linear-gradient(160deg,#fff,var(--peach));}
+  .res.materials{background:linear-gradient(160deg,#fff,var(--lavender));}
+  .res.creation{background:linear-gradient(160deg,#fff,var(--pink));}
+
+  /* -------- TABS -------- */
+  .tabs{
+    flex:0 0 auto;
+    display:flex; gap:7px; padding:11px 14px 4px;
+    background:var(--paper);
+  }
+  .tab{
+    flex:1;
+    font-family:var(--font-display); font-weight:700;
+    font-size:13px; color:var(--ink-soft);
+    background:var(--cream);
+    border:3px solid var(--line);
+    border-radius:13px 13px 0 0;
+    padding:8px 6px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:5px;
+    transition:transform .12s ease, background .15s ease, color .15s ease;
+    border-bottom:none;
+  }
+  .tab:hover{transform:translateY(-2px);}
+  .tab.active{
+    color:#c06aa0; background:#fff;
+    box-shadow:0 -4px 10px rgba(196,143,180,.12);
+  }
+
+  /* -------- scroll body -------- */
+  .body{
+    flex:1 1 auto;
+    overflow-y:auto;
+    background:#fff;
+    border-top:3px solid var(--line);
+    margin-top:-3px;
+  }
+  .body::-webkit-scrollbar{width:11px;}
+  .body::-webkit-scrollbar-track{background:var(--cream);}
+  .body::-webkit-scrollbar-thumb{
+    background:var(--pink-deep); border-radius:99px;
+    border:3px solid var(--cream);
+  }
+
+  .panel{display:none; padding:14px;}
+  .panel.active{display:block;}
+
+  .section-title{
+    font-family:var(--font-display); font-weight:800;
+    font-size:14px; color:var(--ink);
+    display:flex; align-items:center; gap:7px;
+    margin:4px 2px 11px;
+  }
+  .section-title .pill{
+    font-family:var(--font-body); font-weight:800; font-size:10px;
+    color:var(--ink-soft); background:var(--cream);
+    border:2px solid var(--line); border-radius:999px;
+    padding:1px 8px; margin-left:auto;
+  }
+
+  /* -------- CREATURES grids -------- */
+  .codex-group + .codex-group{margin-top:16px;}
+  .grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:10px;
+  }
+  .card{
+    background:var(--paper);
+    border:3px solid #fff;
+    border-radius:var(--radius-sm);
+    box-shadow:var(--shadow-sm);
+    padding:9px;
+    display:flex; align-items:center; gap:9px;
+    transition:transform .14s ease;
+  }
+  .card:hover{transform:translateY(-3px) rotate(-1deg);}
+  .card.yours{background:linear-gradient(165deg,#fff 60%,var(--mint));}
+  .card.rival{background:linear-gradient(165deg,#fff 60%,var(--lavender));}
+  .thumb{
+    width:42px;height:42px;flex:0 0 auto;
+    border-radius:11px;
+    background:var(--cream) repeating-linear-gradient(45deg,rgba(0,0,0,.03) 0 4px,transparent 4px 8px);
+    border:2px solid #fff;
+    image-rendering:pixelated;
+    object-fit:cover;
+    box-shadow:inset 0 0 0 1px var(--line);
+  }
+  .card.dormant .thumb{filter:grayscale(.7) opacity(.6);}
+  .card-meta{min-width:0;}
+  .card-name{
+    font-family:var(--font-display); font-weight:700;
+    font-size:13px; color:var(--ink);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .domain{
+    display:inline-block; margin-top:3px;
+    font-family:var(--font-body); font-weight:800;
+    font-size:9px; letter-spacing:.4px; text-transform:uppercase;
+    border-radius:999px; padding:2px 7px;
+    border:2px solid;
+  }
+  .dom-agriculture{background:var(--mint);border-color:var(--mint-deep);color:#2f8a67;}
+  .dom-military{background:var(--pink);border-color:var(--pink-deep);color:#c0517f;}
+  .dom-industry{background:var(--peach);border-color:var(--peach-deep);color:#c07a3a;}
+  .dom-science{background:var(--lavender);border-color:var(--lavender-deep);color:#7a5fc0;}
+  .dom-default{background:var(--cream);border-color:var(--line);color:var(--ink-soft);}
+
+  /* -------- COMMS -------- */
+  .thread{display:flex; flex-direction:column; gap:11px; margin-bottom:14px;}
+  .msg{display:flex; gap:9px; align-items:flex-end; max-width:90%;}
+  .msg .who{
+    width:30px;height:30px;flex:0 0 auto;border-radius:11px;
+    display:grid;place-items:center;font-size:15px;
+    border:2px solid #fff; box-shadow:var(--shadow-sm);
+  }
+  .msg.alex .who{background:linear-gradient(150deg,var(--lavender),var(--mint));}
+  .msg.you{margin-left:auto; flex-direction:row-reverse;}
+  .msg.you .who{background:linear-gradient(150deg,var(--peach),var(--pink));}
+  .bubble{
+    font-weight:600; font-size:13px; line-height:1.45;
+    padding:9px 13px; border-radius:16px;
+    border:2px solid #fff;
+    box-shadow:var(--shadow-sm);
+  }
+  .msg.alex .bubble{background:var(--cream); border-bottom-left-radius:5px; color:var(--ink);}
+  .msg.you .bubble{background:var(--pink); border-bottom-right-radius:5px; color:#9d4c74;}
+  .msg .sender{
+    display:block; font-family:var(--font-display); font-weight:700;
+    font-size:10px; margin-bottom:2px; color:var(--ink-soft);
+  }
+
+  /* -------- INTEL panel -------- */
+  .intel-row{
+    display:flex; align-items:center; gap:11px;
+    background:var(--paper); border:3px solid #fff;
+    border-radius:var(--radius-sm); box-shadow:var(--shadow-sm);
+    padding:11px 13px; margin-bottom:10px;
+  }
+  .intel-row .ico{
+    width:36px;height:36px;border-radius:12px; flex:0 0 auto;
+    display:grid;place-items:center;font-size:18px;
+    background:var(--cream); border:2px solid var(--line);
+  }
+  .intel-row .it-t{font-family:var(--font-display);font-weight:700;font-size:13px;color:var(--ink);}
+  .intel-row .it-s{font-weight:600;font-size:11px;color:var(--ink-soft);margin-top:2px;}
+  .intel-row .it-v{margin-left:auto;font-family:var(--font-display);font-weight:800;font-size:18px;}
+
+  /* -------- composer (sticky bottom of comms) -------- */
+  .composer{
+    flex:0 0 auto;
+    padding:11px 13px 13px;
+    background:var(--cream);
+    border-top:3px solid var(--line);
+  }
+  .chips{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:9px;}
+  .chip{
+    font-family:var(--font-display); font-weight:700; font-size:11px;
+    color:#c06aa0; background:#fff;
+    border:2px solid var(--pink-deep); border-radius:999px;
+    padding:5px 11px; cursor:pointer;
+    transition:transform .12s ease, background .15s ease;
+  }
+  .chip:hover{transform:translateY(-2px) scale(1.04); background:var(--pink);}
+  .inputrow{display:flex; gap:8px;}
+  .inputrow input{
+    flex:1; font-family:var(--font-body); font-weight:600; font-size:13px;
+    color:var(--ink);
+    background:#fff; border:3px solid var(--line);
+    border-radius:999px; padding:10px 15px; outline:none;
+    transition:border-color .15s ease;
+  }
+  .inputrow input::placeholder{color:var(--ink-soft);}
+  .inputrow input:focus{border-color:var(--lavender-deep);}
+  .send{
+    font-family:var(--font-display); font-weight:800; font-size:14px;
+    color:#fff; border:3px solid #fff;
+    background:linear-gradient(180deg,var(--pink),var(--pink-deep));
+    border-radius:999px; padding:0 16px; cursor:pointer;
+    box-shadow:var(--shadow-sm);
+    transition:transform .12s ease;
+  }
+  .send:hover{transform:scale(1.06);}
+  .send:active{transform:scale(.96);}
+
+  /* composer only shows on comms tab */
+  .composer{display:none;}
+  .composer.show{display:block;}
+
+  @media (max-width:520px){
+    .cc{left:10px;right:10px;width:auto;top:10px;bottom:10px;}
+    .desktop{display:none;}
+  }
+</style>
+</head>
+<body>
+
+  <!-- decorative kawaii desktop behind the panel -->
+  <div class="desktop" aria-hidden="true">
+    <div class="sticker" style="top:9%;left:7%;--rot:-8deg;">🌸</div>
+    <div class="sticker" style="top:24%;left:22%;--rot:6deg;font-size:34px;">⭐</div>
+    <div class="sticker" style="top:54%;left:5%;--rot:10deg;">🐱</div>
+    <div class="sticker" style="top:72%;left:18%;--rot:-6deg;font-size:38px;">🍰</div>
+    <div class="sticker" style="top:40%;left:33%;--rot:-4deg;font-size:30px;">☁️</div>
+    <div class="sticker" style="top:85%;left:34%;--rot:8deg;font-size:30px;">🍓</div>
+    <div class="sticker" style="top:14%;left:40%;--rot:5deg;font-size:28px;">💖</div>
+
+    <div class="desk-card" style="top:30%;left:8%;--rot:-5deg;">
+      <div class="dc-bar"><i class="dot-pink"></i><i class="dot-yel"></i><i class="dot-mint"></i></div>
+      <div class="dc-title">CATS.EXE</div>
+      <div class="dc-sub">running… meow 🐾</div>
+    </div>
+    <div class="desk-card" style="top:60%;left:30%;--rot:7deg;">
+      <div class="dc-bar"><i class="dot-pink"></i><i class="dot-yel"></i><i class="dot-mint"></i></div>
+      <div class="dc-title">ERROR: TOO MANY CATS</div>
+      <div class="dc-sub">[ OK ]&nbsp;&nbsp;[ Cancel ]</div>
+    </div>
+  </div>
+
+  <!-- ===================== THE COMMAND CENTER ===================== -->
+  <main class="cc">
+
+    <!-- window chrome -->
+    <div class="titlebar">
+      <span class="tb-dots"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span>
+      <span class="tb-name">COMMAND&nbsp;CENTER.EXE</span>
+      <span class="tb-ico">✿</span>
+    </div>
+
+    <!-- HEADER -->
+    <header class="header">
+      <div class="avatar">
+        <span class="ears">🎀</span>
+        <canvas id="alexFace" width="16" height="16"></canvas>
+        <span class="mono" id="alexMono" style="display:none;">A</span>
+      </div>
+      <div class="hd-text">
+        <div class="hd-name"><span id="alexName">ALEX</span> <span style="font-size:16px;">🦊</span></div>
+        <div class="hd-sub">
+          <span class="badge-online">online</span>
+          &nbsp;·&nbsp; commander
+        </div>
+        <div class="hd-tiles">🗺️ <span id="tileCount">9</span> tiles held</div>
+      </div>
+    </header>
+
+    <!-- RESOURCES -->
+    <section class="resources">
+      <div class="res food">
+        <span class="emoji">🍞</span>
+        <span class="lbl">Food</span>
+        <span class="val" id="rFood">1101</span>
+      </div>
+      <div class="res energy">
+        <span class="emoji">⚡</span>
+        <span class="lbl">Energy</span>
+        <span class="val" id="rEnergy">53</span>
+      </div>
+      <div class="res materials">
+        <span class="emoji">🧱</span>
+        <span class="lbl">Materials</span>
+        <span class="val" id="rMaterials">220</span>
+      </div>
+      <div class="res creation">
+        <span class="emoji">✨</span>
+        <span class="lbl">Creation</span>
+        <span class="val" id="rCreation">310</span>
+      </div>
+    </section>
+
+    <!-- TABS -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="comms">💬 Comms</button>
+      <button class="tab" data-tab="creatures">🐾 Creatures</button>
+      <button class="tab" data-tab="intel">📊 Intel</button>
+    </nav>
+
+    <!-- BODY -->
+    <div class="body">
+
+      <!-- COMMS -->
+      <section class="panel comms active">
+        <div class="section-title">💬 Comms <span class="pill">live</span></div>
+        <div class="thread" id="thread">
+          <div class="msg alex">
+            <div class="who">🦊</div>
+            <div>
+              <span class="sender">ALEX</span>
+              <div class="bubble">Boss, took the mine at (2,6) — fixing our energy next. 🔧</div>
+            </div>
+          </div>
+          <div class="msg you">
+            <div class="who">🎀</div>
+            <div>
+              <span class="sender">You</span>
+              <div class="bubble">Nice work! Keep an eye on Iron Pike. 👀</div>
+            </div>
+          </div>
+          <div class="msg alex">
+            <div class="who">🦊</div>
+            <div>
+              <span class="sender">ALEX</span>
+              <div class="bubble">On it. Verdant's farms are blooming too — food's looking sweet. 🌱</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CREATURES (codex) -->
+      <section class="panel creatures">
+        <div class="codex-group">
+          <div class="section-title">🌟 Yours <span class="pill" id="cntYours">1</span></div>
+          <div class="grid" id="gridYours"></div>
+        </div>
+        <div class="codex-group">
+          <div class="section-title">⚔️ Rivals <span class="pill" id="cntRivals">5</span></div>
+          <div class="grid" id="gridRivals"></div>
+        </div>
+      </section>
+
+      <!-- INTEL -->
+      <section class="panel intel">
+        <div class="section-title">📊 Intel <span class="pill">overview</span></div>
+        <div class="intel-row">
+          <div class="ico">🗺️</div>
+          <div><div class="it-t">Territory</div><div class="it-s">tiles under ALEX control</div></div>
+          <div class="it-v" id="iTiles">9</div>
+        </div>
+        <div class="intel-row">
+          <div class="ico">🌟</div>
+          <div><div class="it-t">Your creatures</div><div class="it-s">creations in the codex</div></div>
+          <div class="it-v" id="iYours">1</div>
+        </div>
+        <div class="intel-row">
+          <div class="ico">⚔️</div>
+          <div><div class="it-t">Rival creatures</div><div class="it-s">spotted across the map</div></div>
+          <div class="it-v" id="iRivals">5</div>
+        </div>
+        <div class="intel-row">
+          <div class="ico">🔋</div>
+          <div><div class="it-t">Energy status</div><div class="it-s">ALEX is on it next</div></div>
+          <div class="it-v" style="font-size:13px;color:#c0517f;">low 💗</div>
+        </div>
+        <div class="intel-row">
+          <div class="ico">🍰</div>
+          <div><div class="it-t">Food surplus</div><div class="it-s">farms blooming nicely</div></div>
+          <div class="it-v" style="font-size:13px;color:#2f8a67;">healthy ✓</div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- COMPOSER (comms only) -->
+    <div class="composer show" id="composer">
+      <div class="chips">
+        <button class="chip">situation?</button>
+        <button class="chip">plan?</button>
+        <button class="chip">threats?</button>
+        <button class="chip">build up</button>
+      </div>
+      <div class="inputrow">
+        <input type="text" id="msgInput" placeholder="Message ALEX… 💌" />
+        <button class="send" id="sendBtn">Send</button>
+      </div>
+    </div>
+
+  </main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- baked-in fallback sample ---------------- */
+  var FALLBACK = {
+    alex: { display_name:'ALEX', territory_count:9, food:1101, energy:53, materials:220, creation_power:310 },
+    yours: [
+      {name:'Verdant', domain:'agriculture', sprite_url:'/generated/entity_b3479620-44e3-41f7-999b-5c40ce9f2f75.png'}
+    ],
+    rivals: [
+      {name:'Bessie',      domain:'agriculture', sprite_url:'/generated/entity_e6397da3-64ef-4620-a431-eb0593c17973.png'},
+      {name:'Iron Pike',   domain:'military',    sprite_url:'/generated/entity_a14c5116-7539-4513-a479-38f3b74db693.png'},
+      {name:'BigForge',    domain:'industry',    sprite_url:'/generated/entity_f81540b5-0706-4fbe-9422-342cb6e7bd29.png'},
+      {name:'Lab',         domain:'science',     sprite_url:'/generated/entity_0cfafc2e-0f2b-4476-b0fd-ce7790958e7f.png'},
+      {name:'Green Crown', domain:'agriculture', sprite_url:'/generated/entity_b3479620-44e3-41f7-999b-5c40ce9f2f75.png'}
+    ]
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* ---------------- avatar: draw ONE frame of fox sheet, else monogram ---------------- */
+  function paintAvatar(){
+    var cv = $('alexFace');
+    var ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    var img = new Image();
+    img.onload = function(){
+      // 16-frame horizontal sheet -> draw first frame only
+      var fw = img.width / 16;
+      try {
+        ctx.clearRect(0,0,16,16);
+        ctx.drawImage(img, 0, 0, fw, img.height, 0, 0, 16, 16);
+      } catch(e){ showMono(); }
+    };
+    img.onerror = showMono;
+    img.src = '/tiles/media-08f5fa89.png';
+    // safety: if sheet not present after a beat, keep mono ready
+    function showMono(){
+      cv.style.display='none';
+      $('alexMono').style.display='block';
+    }
+  }
+
+  function domClass(d){
+    d = (d||'').toLowerCase();
+    if(['agriculture','military','industry','science'].indexOf(d) >= 0) return 'dom-'+d;
+    return 'dom-default';
+  }
+
+  function makeCard(c, kind){
+    var div = document.createElement('div');
+    div.className = 'card ' + (kind==='yours'?'yours':'rival') + (c.dormant?' dormant':'');
+    var img = document.createElement('img');
+    img.className = 'thumb';
+    img.alt = c.name || 'creature';
+    img.loading = 'lazy';
+    if(c.sprite_url) img.src = c.sprite_url;
+    img.onerror = function(){ img.style.visibility='hidden'; };
+    var meta = document.createElement('div');
+    meta.className = 'card-meta';
+    var nm = document.createElement('div');
+    nm.className = 'card-name';
+    nm.textContent = c.name || 'Unknown';
+    var dm = document.createElement('span');
+    dm.className = 'domain ' + domClass(c.domain);
+    dm.textContent = c.domain || 'unknown';
+    meta.appendChild(nm); meta.appendChild(dm);
+    div.appendChild(img); div.appendChild(meta);
+    return div;
+  }
+
+  function render(data){
+    var a = data.alex || FALLBACK.alex;
+    $('alexName').textContent = a.display_name || 'ALEX';
+    $('tileCount').textContent = a.territory_count != null ? a.territory_count : 9;
+    $('rFood').textContent      = a.food != null ? a.food : 0;
+    $('rEnergy').textContent    = a.energy != null ? a.energy : 0;
+    $('rMaterials').textContent = a.materials != null ? a.materials : 0;
+    $('rCreation').textContent  = a.creation_power != null ? a.creation_power : 0;
+
+    var yours = data.yours || [];
+    var rivals = data.rivals || [];
+
+    var gY = $('gridYours'), gR = $('gridRivals');
+    gY.innerHTML = ''; gR.innerHTML = '';
+    yours.forEach(function(c){ gY.appendChild(makeCard(c,'yours')); });
+    rivals.forEach(function(c){ gR.appendChild(makeCard(c,'rival')); });
+
+    $('cntYours').textContent = yours.length;
+    $('cntRivals').textContent = rivals.length;
+
+    // intel mirror
+    $('iTiles').textContent  = a.territory_count != null ? a.territory_count : 9;
+    $('iYours').textContent  = yours.length;
+    $('iRivals').textContent = rivals.length;
+  }
+
+  /* ---------------- live data ---------------- */
+  function loadLive(){
+    var got = { alex:null, yours:[], rivals:[], ok:false };
+
+    var pAgents = fetch('/api/map/agents')
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if(!j) return;
+        var list = Array.isArray(j) ? j : (j.agents || j.data || []);
+        var alex = list.filter(function(x){ return x && x.id === 'alex'; })[0];
+        if(alex){ got.alex = alex; got.ok = true; }
+      })
+      .catch(function(){});
+
+    var pEnts = fetch('/api/map/entities')
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if(!j) return;
+        var list = Array.isArray(j) ? j : (j.entities || j.data || []);
+        if(!Array.isArray(list)) return;
+        list.forEach(function(e){
+          if(!e) return;
+          var card = { name:e.name, domain:e.domain, sprite_url:e.sprite_url, dormant:e.dormant };
+          if(e.owner_id === 'alex') got.yours.push(card);
+          else got.rivals.push(card);
+        });
+        if(list.length) got.ok = true;
+      })
+      .catch(function(){});
+
+    Promise.all([pAgents, pEnts]).then(function(){
+      if(got.ok && got.alex){
+        render({ alex:got.alex,
+                 yours: got.yours.length ? got.yours : FALLBACK.yours,
+                 rivals: got.rivals.length ? got.rivals : FALLBACK.rivals });
+      } else {
+        render(FALLBACK);
+      }
+    });
+  }
+
+  /* ---------------- tabs ---------------- */
+  function initTabs(){
+    var tabs = document.querySelectorAll('.tab');
+    var panels = document.querySelectorAll('.panel');
+    var composer = $('composer');
+    tabs.forEach(function(t){
+      t.addEventListener('click', function(){
+        var name = t.getAttribute('data-tab');
+        tabs.forEach(function(x){ x.classList.remove('active'); });
+        t.classList.add('active');
+        panels.forEach(function(p){
+          p.classList.toggle('active', p.classList.contains(name));
+        });
+        composer.classList.toggle('show', name === 'comms');
+      });
+    });
+  }
+
+  /* ---------------- composer (visual) ---------------- */
+  function addMsg(text, who){
+    var thread = $('thread');
+    var msg = document.createElement('div');
+    msg.className = 'msg ' + who;
+    var avatar = who === 'you' ? '🎀' : '🦊';
+    var sender = who === 'you' ? 'You' : 'ALEX';
+    msg.innerHTML = '<div class="who">'+avatar+'</div><div>'+
+      '<span class="sender">'+sender+'</span>'+
+      '<div class="bubble"></div></div>';
+    msg.querySelector('.bubble').textContent = text;
+    thread.appendChild(msg);
+    thread.parentElement.scrollTop = thread.parentElement.scrollHeight;
+  }
+  function alexReply(){
+    var lines = [
+      "Copy that, boss — drawing up the plan now. ✏️",
+      "On it! Routing resources where we need them. 💪",
+      "Scouting the rivals as we speak. 🔍",
+      "Building up our defenses, cutie. 🛡️"
+    ];
+    setTimeout(function(){
+      addMsg(lines[Math.floor(Math.random()*lines.length)], 'alex');
+    }, 650);
+  }
+  function initComposer(){
+    var input = $('msgInput');
+    function send(text){
+      text = (text||'').trim();
+      if(!text) return;
+      addMsg(text, 'you');
+      input.value = '';
+      // optional best-effort POST; ignore failures (visual mock)
+      try {
+        fetch('/api/dashboard/alex/send', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ message:text })
+        }).catch(function(){});
+      } catch(e){}
+      alexReply();
+    }
+    $('sendBtn').addEventListener('click', function(){ send(input.value); });
+    input.addEventListener('keydown', function(e){ if(e.key === 'Enter') send(input.value); });
+    document.querySelectorAll('.chip').forEach(function(c){
+      c.addEventListener('click', function(){ send(c.textContent); });
+    });
+  }
+
+  /* ---------------- boot ---------------- */
+  paintAvatar();
+  render(FALLBACK);   // instant complete look
+  initTabs();
+  initComposer();
+  loadLive();         // upgrade with real data if available
+})();
+</script>
+</body>
+</html>

@@ -12,6 +12,11 @@ import {
   acceptTrade,
   rejectTrade,
 } from '../game/communication.js';
+import { createDomainEntity } from '../game/creation.js';
+import { scoutTile } from '../game/scouting.js';
+import { grantOverflight } from '../game/overflight.js';
+import { notifyOverflightGranted } from '../webhooks/notify.js';
+import { broadcastGameEvent } from '../game/broadcast.js';
 
 // Layer 2: per-agent action-token auth (contract §6).
 // Every route in this router is mutating + carries `:id`, so the middleware
@@ -52,7 +57,7 @@ function saveAgentMemory(agentId: string, content: string): void {
 // POST /api/agent/:id/action - Unified action endpoint
 // =============================================================================
 
-router.post('/:id/action', (req: Request, res: Response) => {
+router.post('/:id/action', async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const body = req.body as ActionRequest;
   const { action, save_memory } = body;
@@ -193,6 +198,64 @@ router.post('/:id/action', (req: Request, res: Response) => {
       }
       result = setCapital(agent, action.target_q, action.target_r);
       break;
+
+    case 'create_entity':
+      if (typeof action.domain !== 'string' || !action.domain) {
+        res.status(400).json({ error: 'create_entity requires domain (string)' });
+        return;
+      }
+      if (typeof action.profile !== 'object' || action.profile === null || Array.isArray(action.profile)) {
+        res.status(400).json({ error: 'create_entity requires profile (object of axis -> creation power)' });
+        return;
+      }
+      try {
+        result = await createDomainEntity(agent, {
+          domain: action.domain,
+          profile: action.profile as Record<string, number>,
+          name: action.name,
+          subject: action.subject,
+          target_q: action.target_q,
+          target_r: action.target_r,
+        });
+      } catch (err) {
+        console.error('[action] create_entity failed:', err);
+        res.status(502).json({ success: false, message: 'Entity creation failed', error: String(err) });
+        return;
+      }
+      break;
+
+    case 'scout':
+      if (typeof action.target_q !== 'number' || typeof action.target_r !== 'number') {
+        res.status(400).json({ error: 'scout requires target_q and target_r (numbers)' });
+        return;
+      }
+      result = scoutTile(agent, action.target_q, action.target_r);
+      break;
+
+    case 'grant_overflight': {
+      if (typeof action.to_agent_id !== 'string') {
+        res.status(400).json({ error: 'grant_overflight requires to_agent_id (string)' });
+        return;
+      }
+      const grantee = getAgentById(action.to_agent_id);
+      if (!grantee) {
+        res.status(400).json({ success: false, message: 'Recipient agent not found' });
+        return;
+      }
+      if (grantee.id === agent.id) {
+        res.status(400).json({ success: false, message: 'Cannot grant overflight to yourself' });
+        return;
+      }
+      grantOverflight(agent.id, grantee.id);
+      const desc = `${agent.display_name} granted overflight clearance to ${grantee.display_name}`;
+      db.prepare(`INSERT INTO events (type, actor_id, description, data) VALUES ('overflight_granted', ?, ?, ?)`)
+        .run(agent.id, desc, JSON.stringify({ grantor: agent.id, grantee: grantee.id }));
+      broadcastGameEvent({ type: 'overflight_granted', description: desc, actor_id: agent.id, data: { grantor: agent.id, grantee: grantee.id } });
+      notifyOverflightGranted(grantee.id, agent.display_name).catch(err =>
+        console.error('[Webhook] Failed to notify overflight grantee:', err));
+      result = { success: true, message: `Granted ${grantee.display_name} overflight clearance across your territory.` };
+      break;
+    }
 
     default:
       res.status(400).json({ error: `Unknown action type: ${(action as any).type}` });

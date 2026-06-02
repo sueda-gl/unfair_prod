@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station Zero — Steel Command</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cyan:#5fe0d0; --cyan-soft:#9ff0e6; --cyan-dim:#2c8478; --cyan-glow:rgba(95,224,208,.4);
+    --brass:#caa15e; --brass-soft:#e8cd97; --brass-dim:#8a6c39;
+    --alert:#ef5b4c; --alert-glow:rgba(239,91,76,.5); --warn:#f0a64e;
+    --txt:#e7edf4; --txt-dim:#94a0b3; --txt-faint:#5a6678;
+    --fc-eden:#5fd17a; --fc-aurelia:#b388ff; --fc-suclaw:#ffb24d; --fc-everbloom:#4fd9c4;
+    --fc-meowoth:#ff8d6e; --fc-ratlitch:#9aa6c8; --fc-xax:#ff6f9c; --fc-voidnav:#7c8cff; --fc-alex:#ff7a52;
+    --top-h:74px; --bot-h:78px; --gap:8px; --rail-w:252px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{ font-family:'Oxanium',sans-serif; color:var(--txt); overflow:hidden; background:#0a0d12; -webkit-font-smoothing:antialiased; }
+  #game-canvas{ position:fixed; inset:0; z-index:0; display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
+  .map-vig{ position:fixed; inset:0; z-index:5; pointer-events:none; box-shadow:inset 0 0 220px 40px rgba(4,6,10,.7), inset 0 0 70px rgba(4,6,10,.5); }
+  body::after{ content:""; position:fixed; inset:0; pointer-events:none; z-index:60;
+    background:repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.045) 2px 3px); mix-blend-mode:multiply; opacity:.5; }
+
+  .frame{ position:fixed; z-index:20; background-repeat:no-repeat; background-position:center; background-size:100% 100%; }
+  .lab{ font-weight:700; letter-spacing:2.2px; text-transform:uppercase; }
+
+  /* ===== TOP BAR ===== */
+  #top{ top:var(--gap); left:var(--gap); right:var(--gap); height:var(--top-h);
+    background-image:url('assets/ui/gm-top.png'); display:flex; align-items:center; padding:0 58px; gap:9px; }
+  .tdiv{ width:1px; height:42%; background:linear-gradient(transparent,var(--brass-dim),transparent); opacity:.6; margin:0 4px; }
+  .grow{ flex:1; }
+  .logo{ display:flex; align-items:center; gap:9px; }
+  .logo .mark{ width:24px;height:24px; color:var(--cyan); filter:drop-shadow(0 0 5px var(--cyan-glow)); }
+  .logo .lt1{ font-weight:800; font-size:12.5px; letter-spacing:2.2px; color:var(--txt); line-height:1; }
+  .logo .lt2{ font-family:'Share Tech Mono'; font-size:8.5px; letter-spacing:2.2px; color:var(--brass); opacity:.85; margin-top:3px; }
+  .res{ display:flex; align-items:center; gap:7px; }
+  .res .ico{ width:20px;height:20px; display:flex;align-items:center;justify-content:center; }
+  .res .ico svg{ width:16px;height:16px; }
+  .res small{ display:block; font-size:7.5px; letter-spacing:1.3px; color:var(--txt-faint); text-transform:uppercase; }
+  .res .rv{ font-family:'Share Tech Mono'; font-size:15px; color:var(--txt); line-height:1.05; }
+  .res .rd{ font-size:9px; color:var(--fc-eden); }
+  .toplab{ font-size:8.5px; letter-spacing:2px; color:var(--txt-faint); text-transform:uppercase; }
+  .cyc .cn{ font-family:'Share Tech Mono'; font-size:21px; color:var(--cyan); text-shadow:0 0 9px var(--cyan-glow); }
+  .transport{ display:flex; gap:2px; }
+  .transport button{ width:22px;height:20px; display:flex;align-items:center;justify-content:center; cursor:pointer; background:rgba(8,12,20,.6); border:1px solid var(--brass-dim); color:var(--txt-dim); }
+  .transport button svg{ width:10px;height:10px; } .transport button.on{ color:#06120f; background:var(--cyan); border-color:var(--cyan); box-shadow:0 0 9px var(--cyan-glow); }
+  .badge{ display:flex;align-items:center; gap:5px; padding:3px 8px; color:var(--alert); border:1px solid var(--alert); background:rgba(239,91,76,.12); }
+  .badge svg{ width:12px;height:12px; animation:pg 1.6s infinite; } .badge b{ font-family:'Share Tech Mono'; font-size:13px; }
+  @keyframes pg{ 50%{ filter:drop-shadow(0 0 5px var(--alert-glow)); } }
+  .sysbtn{ width:24px;height:24px; display:flex;align-items:center;justify-content:center; color:var(--txt-dim); cursor:pointer; } .sysbtn svg{ width:15px;height:15px; }
+
+  /* ===== RAILS (open frames; content padded into the opening) ===== */
+  #left{ top:calc(var(--top-h) + var(--gap)*2); left:var(--gap); width:var(--rail-w); bottom:calc(var(--bot-h) + var(--gap)*2); background-image:url('assets/ui/gm-left.png'); }
+  #right{ top:calc(var(--top-h) + var(--gap)*2); right:var(--gap); width:var(--rail-w); bottom:calc(var(--bot-h) + var(--gap)*2); background-image:url('assets/ui/gm-right.png'); }
+  .rail-in{ position:absolute; display:flex; flex-direction:column; }
+  #left .rail-in{ top:9%; bottom:9%; left:21%; right:13%; }
+  #right .rail-in{ top:9%; bottom:9%; left:13%; right:18%; }
+
+  .sec{ display:flex; flex-direction:column; min-height:0; }
+  .sec + .sec{ margin-top:7px; padding-top:7px; border-top:1px solid rgba(202,161,94,.22); }
+  .ch{ display:flex; align-items:center; gap:7px; margin-bottom:4px; flex:0 0 auto; }
+  .ch .ci{ width:10px;height:10px; color:var(--cyan); flex:0 0 auto; filter:drop-shadow(0 0 3px var(--cyan-glow)); }
+  .ch .ct{ font-size:10px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--brass-soft); }
+  .ch .cx{ margin-left:auto; font-family:'Share Tech Mono'; font-size:10px; color:var(--txt-faint); }
+  .ch .cx.rd{ color:var(--alert); }
+  .body{ flex:1 1 auto; overflow:hidden; min-height:0; }
+
+  .lb-row{ display:flex; align-items:center; gap:7px; padding:1.5px 0; }
+  .lb-row .rk{ font-family:'Share Tech Mono'; font-size:10px; color:var(--txt-faint); width:11px; text-align:center; }
+  .lb-row .pip{ width:7px;height:7px; flex:0 0 auto; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); box-shadow:0 0 6px currentColor; }
+  .lb-row .nm{ flex:1; font-size:11.5px; font-weight:600; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lb-row .tl{ font-family:'Share Tech Mono'; font-size:12px; color:var(--cyan); } .lb-row.lead .tl{ color:var(--brass-soft); }
+  .al-row{ display:flex; align-items:flex-start; gap:7px; padding:3px 0; }
+  .al-row .dot{ width:7px;height:7px; margin-top:3px; flex:0 0 auto; border-radius:50%; box-shadow:0 0 6px currentColor; }
+  .al-row .dot.hi{ background:var(--alert);color:var(--alert); } .al-row .dot.md{ background:var(--warn);color:var(--warn); } .al-row .dot.lo{ background:var(--cyan);color:var(--cyan); }
+  .al-row .at{ font-size:11px; line-height:1.3; color:var(--txt-dim); } .al-row .at b{ color:var(--txt); }
+  .log-row{ font-family:'Share Tech Mono'; font-size:10px; line-height:1.45; color:var(--txt-dim); padding:1.5px 0; }
+  .log-row .ts{ color:var(--brass-dim); } .log-row b{ color:var(--cyan); }
+
+  /* right rail */
+  .fac{ display:flex; gap:9px; align-items:center; flex:0 0 auto; }
+  .portrait{ width:42px;height:42px; flex:0 0 auto; display:flex;align-items:center;justify-content:center; border:1px solid var(--fc-alex); background:#0c0a12; box-shadow:0 0 10px rgba(255,122,82,.3); }
+  .portrait canvas{ image-rendering:pixelated; width:34px;height:34px; }
+  .fac .fname{ font-weight:800; font-size:18px; letter-spacing:1px; line-height:1; }
+  .fac .fsub{ margin-top:5px; font-family:'Share Tech Mono'; font-size:10px; color:var(--txt-dim); } .fac .fsub b{ color:var(--fc-alex); }
+  .statrow{ display:flex; justify-content:space-between; flex:0 0 auto; }
+  .stat{ text-align:center; } .stat .sl{ font-size:7.5px; letter-spacing:.8px; text-transform:uppercase; color:var(--txt-faint); }
+  .stat .sv{ font-family:'Share Tech Mono'; font-size:14px; color:var(--txt); } .stat .sv.up{ color:var(--fc-eden); }
+  .actrow{ display:flex; align-items:center; gap:8px; padding:3.5px 2px; cursor:pointer; color:var(--txt-dim); transition:.15s; }
+  .actrow svg{ width:14px;height:14px; color:var(--cyan); flex:0 0 auto; } .actrow .an{ font-size:11px; font-weight:700; letter-spacing:1.3px; text-transform:uppercase; }
+  .actrow .ak{ margin-left:auto; font-family:'Share Tech Mono'; font-size:9px; color:var(--txt-faint); }
+  .actrow:hover{ color:var(--cyan-soft); } .actrow:hover svg{ filter:drop-shadow(0 0 4px var(--cyan-glow)); }
+
+  /* radar widget (uses gm-radar frame) */
+  .radarw{ position:relative; width:100%; aspect-ratio:1; margin-top:auto; background:url('assets/ui/gm-radar.png') center/100% 100% no-repeat; }
+  .radarw .sweep{ position:absolute; left:50%; top:50%; width:62%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; overflow:hidden;
+    -webkit-mask:radial-gradient(circle,#000 98%,transparent 100%); mask:radial-gradient(circle,#000 98%,transparent 100%); }
+  .radarw .sweep::before{ content:""; position:absolute; inset:0; background:conic-gradient(from 0deg,var(--cyan-glow),transparent 62deg); animation:spin 3.4s linear infinite; }
+  @keyframes spin{ to{transform:rotate(360deg);} }
+  .blip{ position:absolute; width:6px;height:6px; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 6px currentColor; animation:bl 2.2s ease-in-out infinite; }
+  @keyframes bl{ 0%,100%{opacity:.5;} 50%{opacity:1;} }
+
+  /* ===== MAP FRAME ===== */
+  #mapframe{ position:fixed; z-index:8; pointer-events:none;
+    top:calc(var(--top-h) + var(--gap) + 1px); bottom:calc(var(--bot-h) + var(--gap) + 1px);
+    left:calc(var(--rail-w) + var(--gap) - 2px); right:calc(var(--rail-w) + var(--gap) - 2px);
+    background:url('assets/ui/gm-map.png') center/100% 100% no-repeat; }
+
+  /* ===== BOTTOM BAR ===== */
+  #bottom{ bottom:var(--gap); left:var(--gap); right:var(--gap); height:var(--bot-h);
+    background-image:url('assets/ui/gm-bottom.png'); display:flex; align-items:center; justify-content:center; padding:0 56px; gap:6px; }
+  .bbtn{ display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 16px; cursor:pointer; color:var(--txt-dim); transition:.15s; }
+  .bbtn svg{ width:18px;height:18px; color:var(--cyan); } .bbtn .bl{ font-size:9px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; }
+  .bbtn:hover{ color:var(--txt); } .bbtn:hover svg{ filter:drop-shadow(0 0 5px var(--cyan-glow)); }
+  .bbtn.adv svg{ color:var(--brass-soft); } .bbtn.adv .bl{ color:var(--brass-soft); } .bbtn.adv:hover svg{ filter:drop-shadow(0 0 7px rgba(202,161,94,.6)); }
+  .bbtn.danger svg{ color:var(--alert); } .bdiv{ width:1px; height:40px; background:linear-gradient(transparent,var(--brass-dim),transparent); opacity:.5; }
+
+  #sc-dev, #tile-color-tool{ display:none !important; }
+  .frame,#mapframe{ animation:fin .5s ease both; } #top{animation-delay:.02s;} #left{animation-delay:.1s;} #right{animation-delay:.16s;} #bottom{animation-delay:.22s;}
+  @keyframes fin{ from{opacity:0;} to{opacity:1;} }
+</style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div class="map-vig"></div>
+  <div id="mapframe"></div>
+
+  <!-- TOP -->
+  <header id="top" class="frame">
+    <span class="logo"><svg class="mark" viewBox="0 0 32 32" fill="none"><path d="M16 2 28 9v14L16 30 4 23V9z" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="15.5" r="2" fill="currentColor"/></svg><span><div class="lt1">MISSION CONTROL</div><div class="lt2">STEEL · SECTOR α</div></span></span>
+    <span class="tdiv"></span><span class="toplab">Res</span>
+    <span class="res"><span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="3" width="2" height="11" fill="#9c7b46"/><rect x="3" y="4" width="3" height="2" fill="#5fd17a"/><rect x="10" y="4" width="3" height="2" fill="#5fd17a"/><rect x="3" y="7" width="3" height="2" fill="#5fd17a"/><rect x="10" y="7" width="3" height="2" fill="#5fd17a"/><rect x="4" y="10" width="2" height="2" fill="#5fd17a"/><rect x="10" y="10" width="2" height="2" fill="#5fd17a"/></svg></span><span><small>Food</small><span class="rv">2.4K</span></span></span>
+    <span class="res"><span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="8" y="2" width="3" height="2" fill="#caa15e"/><rect x="6" y="4" width="3" height="2" fill="#caa15e"/><rect x="4" y="6" width="7" height="2" fill="#caa15e"/><rect x="8" y="8" width="3" height="2" fill="#caa15e"/><rect x="6" y="10" width="3" height="2" fill="#caa15e"/><rect x="4" y="12" width="3" height="2" fill="#caa15e"/></svg></span><span><small>Energy</small><span class="rv">1.8K</span></span></span>
+    <span class="res"><span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="2" width="2" height="2" fill="#cdd9f2"/><rect x="5" y="4" width="6" height="2" fill="#7fb6dd"/><rect x="3" y="6" width="10" height="2" fill="#7fb6dd"/><rect x="5" y="8" width="6" height="2" fill="#5e92c4"/><rect x="6" y="10" width="4" height="2" fill="#5e92c4"/></svg></span><span><small>Materials</small><span class="rv">968</span></span></span>
+    <span class="res"><span class="ico"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="1" width="2" height="5" fill="#ff7a52"/><rect x="7" y="10" width="2" height="5" fill="#ff7a52"/><rect x="1" y="7" width="5" height="2" fill="#ff7a52"/><rect x="10" y="7" width="5" height="2" fill="#ff7a52"/><rect x="6" y="6" width="4" height="4" fill="#ffd0c0"/></svg></span><span><small>Creation</small><span class="rv" style="color:#ff9d7e">438</span></span></span>
+    <span class="grow"></span>
+    <span class="cyc"><span class="toplab">Cycle</span> <span class="cn" id="cycleNum">043</span></span>
+    <span class="tdiv"></span>
+    <span class="toplab">Speed</span><span class="transport">
+      <button><svg viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="2" width="3" height="8"/><rect x="7" y="2" width="3" height="8"/></svg></button>
+      <button class="on"><svg viewBox="0 0 12 12" fill="currentColor"><path d="M3 2l7 4-7 4z"/></svg></button>
+      <button><svg viewBox="0 0 14 12" fill="currentColor"><path d="M1 2l5 4-5 4z"/><path d="M7 2l5 4-5 4z"/></svg></button>
+    </span>
+    <span class="tdiv"></span>
+    <span class="toplab">Alerts</span><span class="badge"><svg viewBox="0 0 16 16" fill="none"><path d="M8 2 14.5 13.5H1.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><rect x="7.2" y="6" width="1.6" height="4" fill="currentColor"/><rect x="7.2" y="11" width="1.6" height="1.6" fill="currentColor"/></svg><b>3</b></span>
+    <span class="sysbtn"><svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.3" stroke="currentColor" stroke-width="1.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+  </header>
+
+  <!-- LEFT RAIL -->
+  <aside id="left" class="frame"><div class="rail-in">
+    <div class="sec" style="flex:1.4 1 0">
+      <div class="ch"><svg class="ci" viewBox="0 0 12 12" fill="currentColor"><path d="M6 0 7.5 4.2 12 4.5 8.5 7.3 9.7 12 6 9.3 2.3 12 3.5 7.3 0 4.5 4.5 4.2z"/></svg><span class="ct">Rankings</span><span class="cx">PWR</span></div>
+      <div class="body">
+        <div class="lb-row lead"><span class="rk">1</span><span class="pip" style="color:var(--fc-eden);background:var(--fc-eden)"></span><span class="nm">Eden</span><span class="tl">19</span></div>
+        <div class="lb-row"><span class="rk">2</span><span class="pip" style="color:var(--fc-aurelia);background:var(--fc-aurelia)"></span><span class="nm">Aurelia</span><span class="tl">14</span></div>
+        <div class="lb-row"><span class="rk">3</span><span class="pip" style="color:var(--fc-suclaw);background:var(--fc-suclaw)"></span><span class="nm">Su'Claw</span><span class="tl">9</span></div>
+        <div class="lb-row"><span class="rk">4</span><span class="pip" style="color:var(--fc-everbloom);background:var(--fc-everbloom)"></span><span class="nm">Everbloom</span><span class="tl">9</span></div>
+        <div class="lb-row"><span class="rk">5</span><span class="pip" style="color:var(--fc-meowoth);background:var(--fc-meowoth)"></span><span class="nm">Meowoth</span><span class="tl">7</span></div>
+        <div class="lb-row"><span class="rk">6</span><span class="pip" style="color:var(--fc-ratlitch);background:var(--fc-ratlitch)"></span><span class="nm">Ratlitch</span><span class="tl">6</span></div>
+        <div class="lb-row"><span class="rk">7</span><span class="pip" style="color:var(--fc-xax);background:var(--fc-xax)"></span><span class="nm">Xax</span><span class="tl">6</span></div>
+        <div class="lb-row"><span class="rk">8</span><span class="pip" style="color:var(--fc-voidnav);background:var(--fc-voidnav)"></span><span class="nm">Voidnav</span><span class="tl">4</span></div>
+      </div>
+    </div>
+    <div class="sec" style="flex:1 1 0">
+      <div class="ch"><svg class="ci" viewBox="0 0 12 12" fill="none"><path d="M6 1 11 10.5H1z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg><span class="ct">Alerts</span><span class="cx rd">3</span></div>
+      <div class="body">
+        <div class="al-row"><span class="dot hi"></span><span class="at"><b>Su'Edaa's</b> structure #28 under threat</span></div>
+        <div class="al-row"><span class="dot md"></span><span class="at"><b>Voidnav</b> fleet near Sol Patch</span></div>
+        <div class="al-row"><span class="dot lo"></span><span class="at"><b>Eden</b> new outpost established</span></div>
+      </div>
+    </div>
+    <div class="sec" style="flex:1 1 0">
+      <div class="ch"><svg class="ci" viewBox="0 0 12 12" fill="none"><rect x="2" y="1.5" width="8" height="9" stroke="currentColor" stroke-width="1"/><path d="M4 4h4M4 6h4M4 8h2.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg><span class="ct">Activity</span><span class="cx">LIVE</span></div>
+      <div class="body">
+        <div class="log-row"><span class="ts">MX12›</span> Eden built <b>Compost</b></div>
+        <div class="log-row"><span class="ts">MX27›</span> Aurelia expanded <b>sector</b></div>
+        <div class="log-row"><span class="ts">MX18›</span> Meowoth found <b>Crystal</b></div>
+        <div class="log-row"><span class="ts">MX06›</span> Su'Claw #37 <b>burned</b></div>
+      </div>
+    </div>
+  </div></aside>
+
+  <!-- RIGHT RAIL -->
+  <aside id="right" class="frame"><div class="rail-in">
+    <div class="fac"><div class="portrait" id="facePortrait"></div><div><div class="fname">ALEX</div><div class="fsub">RANK <b>6TH</b> · 16 SECTORS</div></div></div>
+    <div class="statrow" style="margin-top:9px">
+      <div class="stat"><div class="sl">Sectors</div><div class="sv">16</div></div>
+      <div class="stat"><div class="sl">Struct</div><div class="sv">24</div></div>
+      <div class="stat"><div class="sl">Influence</div><div class="sv">628</div></div>
+      <div class="stat"><div class="sl">Expand</div><div class="sv up">+178</div></div>
+    </div>
+    <div class="sec" style="flex:0 0 auto; margin-top:9px; padding-top:9px; border-top:1px solid rgba(202,161,94,.22)">
+      <div class="ch"><svg class="ci" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4.6" stroke="currentColor" stroke-width="1.1"/><path d="M6 3.5v5M3.5 6h5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span class="ct">Actions</span></div>
+      <div class="actrow"><svg viewBox="0 0 18 18" fill="none"><path d="M3 15 14 4l1-1 1 1-1 1L4 16z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><rect x="2" y="3" width="5" height="5" stroke="currentColor" stroke-width="1.3"/></svg><span class="an">Build</span><span class="ak">B</span></div>
+      <div class="actrow"><svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6" r="2.6" stroke="currentColor" stroke-width="1.3"/><path d="M3.5 16c0-3.3 2.5-5 5.5-5s5.5 1.7 5.5 5" stroke="currentColor" stroke-width="1.3"/></svg><span class="an">Move Agent</span><span class="ak">M</span></div>
+      <div class="actrow"><svg viewBox="0 0 18 18" fill="none"><path d="M2 9l3-3 4 2 4-4 3 2" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="an">Diplomacy</span><span class="ak">D</span></div>
+      <div class="actrow"><svg viewBox="0 0 18 18" fill="none"><path d="M7 2h4M8 2v4l-3.5 8a1.5 1.5 0 0 0 1.4 2h6.2a1.5 1.5 0 0 0 1.4-2L10 6V2" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="an">Research</span><span class="ak">R</span></div>
+      <div class="actrow"><svg viewBox="0 0 18 18" fill="none"><path d="M1.5 9S4.5 4 9 4s7.5 5 7.5 5-3 5-7.5 5S1.5 9 1.5 9z" stroke="currentColor" stroke-width="1.3"/><circle cx="9" cy="9" r="2.2" stroke="currentColor" stroke-width="1.3"/></svg><span class="an">Spy Network</span><span class="ak">S</span></div>
+    </div>
+    <div class="radarw">
+      <div class="sweep"></div>
+      <span class="blip" style="left:50%;top:50%;background:var(--fc-alex);color:var(--fc-alex);width:8px;height:8px;animation:none"></span>
+      <span class="blip" style="left:64%;top:38%;background:var(--fc-eden);color:var(--fc-eden)"></span>
+      <span class="blip" style="left:34%;top:32%;background:var(--fc-aurelia);color:var(--fc-aurelia);animation-delay:.5s"></span>
+      <span class="blip" style="left:68%;top:64%;background:var(--alert);color:var(--alert);animation-delay:.9s"></span>
+    </div>
+  </div></aside>
+
+  <!-- BOTTOM -->
+  <footer id="bottom" class="frame">
+    <span class="bbtn"><svg viewBox="0 0 18 18" fill="none"><rect x="2.5" y="2.5" width="13" height="13" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 9h7M5.5 6h7M5.5 12h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="bl">Intel</span></span>
+    <span class="bbtn"><svg viewBox="0 0 18 18" fill="none"><path d="M3 15h12M5 15V8h3v7M10 15V5h3v10" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="bl">Build</span></span>
+    <span class="bbtn"><svg viewBox="0 0 18 18" fill="none"><path d="M2 11l7-2 7 2-7 4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="bl">Fleet</span></span>
+    <span class="bdiv"></span>
+    <span class="bbtn adv" id="advanceBtn"><svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="1.4"/><path d="M7 5l6 4-6 4z" fill="currentColor"/></svg><span class="bl">Advance · <span id="heroCycle">043</span></span></span>
+    <span class="bdiv"></span>
+    <span class="bbtn"><svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.3"/><circle cx="9" cy="9" r="2" fill="currentColor"/></svg><span class="bl">Tactical</span></span>
+    <span class="bbtn"><svg viewBox="0 0 18 18" fill="none"><path d="M3 4h12v8H8l-3 3v-3H3z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="bl">Comms</span></span>
+    <span class="bbtn danger"><svg viewBox="0 0 18 18" fill="none"><path d="M4 3v12M4 9l9-6v12z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="bl">End Turn</span></span>
+  </footer>
+
+  <script>window.HIDE_STARFIELD = true;</script>
+  <script type="module" src="js/main.js"></script>
+  <script type="module">
+    import { initVoiceCall } from './js/voicecall.js';
+    import { initDemoActions } from './js/demo-actions.js';
+    try { initVoiceCall(); initDemoActions(); } catch(e){}
+  </script>
+  <script>
+  (function(){
+    var $=function(id){return document.getElementById(id);};
+    function drawFox(box){ if(!box)return; var cv=document.createElement('canvas');cv.width=16;cv.height=16;var ctx=cv.getContext('2d');if(!ctx)return;
+      var P={o:'#ff7a52',l:'#ffa07e',w:'#fff0e6',k:'#3a2018'};
+      var ART=["................","..o..........o..",".oo..........oo.",".ooo........ooo.",".ooooo....ooooo.","..ooooooooooooo.","..ooollllllooo..","..oolwwllwwloo..","..oolwkllkwloo..","..ooollllllooo..","...ooollllooo...","....oolllloo....",".....oollloo....","......ollll.....",".......oll......","................"];
+      for(var y=0;y<16;y++)for(var x=0;x<16;x++){var ch=ART[y].charAt(x);if(ch==='.')continue;var c=P[ch];if(!c)continue;ctx.fillStyle=c;ctx.fillRect(x,y,1,1);} box.appendChild(cv); }
+    drawFox($('facePortrait'));
+    var cyc=43;
+    $('advanceBtn').addEventListener('click',function(){cyc++;var s=String(cyc).padStart(3,'0');$('cycleNum').textContent=s;$('heroCycle').textContent=s;});
+    document.querySelectorAll('.transport button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.transport button').forEach(function(x){x.classList.remove('on');});b.classList.add('on');});});
+  })();
+  </script>
+</body>
+</html>

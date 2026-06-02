@@ -10,11 +10,12 @@
  */
 
 import db from '../db/database.js';
-import type { Agent, Tile, Attack, GameState, TerrainType } from '../types.js';
+import type { Agent, Tile, Attack, GameState } from '../types.js';
 import { GAME_CONSTANTS } from '../types.js';
 import { broadcastGameEvent, broadcastTileUpdate } from '../game/broadcast.js';
 import { notifyTerritoryLost } from '../webhooks/notify.js';
-import { clearCapitalIfLost } from '../game/actions.js';
+import { clearCapitalIfLost, getNeighbors } from '../game/actions.js';
+import { baseYield, territoryUpkeepEnergy } from '../game/economy.js';
 
 // =============================================================================
 // TYPES
@@ -27,10 +28,6 @@ interface TickResult {
     food: number;
     metal: number;
   }[];
-  upkeep_paid: {
-    agent_id: string;
-    food: number;
-  }[];
   attacks_resolved: {
     attack_id: number;
     attacker_id: string;
@@ -38,11 +35,6 @@ interface TickResult {
     target_q: number;
     target_r: number;
     success: boolean;
-  }[];
-  tiles_lost_to_starvation: {
-    agent_id: string;
-    q: number;
-    r: number;
   }[];
   trades_expired: number;
 }
@@ -95,20 +87,6 @@ function logEvent(actorId: string | null, type: string, description: string, dat
   });
 }
 
-function calculateResourceProduction(terrain: TerrainType): { food: number; metal: number } {
-  switch (terrain) {
-    case 'farmland':
-      return { food: GAME_CONSTANTS.FARMLAND_FOOD, metal: 0 };
-    case 'mine':
-      return { food: 0, metal: GAME_CONSTANTS.MINE_METAL };
-    case 'mixed':
-      return { food: GAME_CONSTANTS.MIXED_FOOD, metal: GAME_CONSTANTS.MIXED_METAL };
-    case 'barren':
-    default:
-      return { food: GAME_CONSTANTS.BARREN_FOOD, metal: 0 };
-  }
-}
-
 // =============================================================================
 // TICK PROCESSING
 // =============================================================================
@@ -125,9 +103,7 @@ export function processTick(): TickResult {
   const result: TickResult = {
     tick_number: newTickNumber,
     resources_produced: [],
-    upkeep_paid: [],
     attacks_resolved: [],
-    tiles_lost_to_starvation: [],
     trades_expired: 0,
   };
   
@@ -148,10 +124,34 @@ export function processTick(): TickResult {
       
       const attacker = getAgent(attack.attacker_id);
       const attackerName = attacker?.display_name || 'Unknown';
-      
-      // Calculate defense
-      const defense = GAME_CONSTANTS.BASE_TILE_DEFENSE + tile.fortification;
-      const attackSuccess = attack.commitment > defense;
+
+      // ---- Combat: military units modify both defense and offense ----
+      // Defense bonus: non-dormant military units GARRISONED on the target tile
+      // contribute (force + resilience) on top of base tile defense + fortification.
+      const garrison = db.prepare(
+        `SELECT COALESCE(SUM(produces_force),0) as force, COALESCE(SUM(resilience),0) as resilience
+         FROM entities WHERE q = ? AND r = ? AND dormant = 0 AND produces_force > 0`
+      ).get(attack.target_q, attack.target_r) as { force: number; resilience: number };
+      const militaryDefense = garrison.force + garrison.resilience;
+      const baseDefense = GAME_CONSTANTS.BASE_TILE_DEFENSE + tile.fortification;
+      const defense = baseDefense + militaryDefense;
+
+      // Offense bonus: the attacker's non-dormant military units sitting on any of
+      // the 6 tiles ADJACENT to the target add their force to the commitment.
+      const neighbors = getNeighbors(attack.target_q, attack.target_r);
+      let militaryAttack = 0;
+      for (const n of neighbors) {
+        const adj = db.prepare(
+          `SELECT COALESCE(SUM(produces_force),0) as force
+           FROM entities WHERE owner_id = ? AND q = ? AND r = ? AND dormant = 0 AND produces_force > 0`
+        ).get(attack.attacker_id, n.q, n.r) as { force: number };
+        militaryAttack += adj.force;
+      }
+      const effectiveAttack = attack.commitment + militaryAttack;
+
+      // TODO: combat attrition — for v1, military entities are persistent and are
+      // neither consumed nor damaged in combat (attrition is a later knob).
+      const attackSuccess = effectiveAttack > defense;
       
       if (attackSuccess) {
         // Attacker wins - transfer tile ownership
@@ -169,14 +169,19 @@ export function processTick(): TickResult {
             defender: defenderName,
             tile: { q: attack.target_q, r: attack.target_r },
             commitment: attack.commitment,
+            military_attack: militaryAttack,
+            effective_attack: effectiveAttack,
+            base_defense: baseDefense,
+            military_defense: militaryDefense,
             defense,
           });
-        
+
         // Broadcast tile update
         broadcastTileUpdate({
           q: attack.target_q,
           r: attack.target_r,
           terrain: tile.terrain,
+          affinity: tile.affinity,
           owner_id: attack.attacker_id,
           owner_name: attackerName,
           fortification: 0,
@@ -207,9 +212,13 @@ export function processTick(): TickResult {
             defender: defenderName,
             tile: { q: attack.target_q, r: attack.target_r },
             commitment: attack.commitment,
+            military_attack: militaryAttack,
+            effective_attack: effectiveAttack,
+            base_defense: baseDefense,
+            military_defense: militaryDefense,
             defense,
           });
-        
+
         result.attacks_resolved.push({
           attack_id: attack.id,
           attacker_id: attack.attacker_id,
@@ -233,104 +242,82 @@ export function processTick(): TickResult {
       const tiles = getAgentTiles(agent.id);
       let totalFood = 0;
       let totalMetal = 0;
-      
+      let totalEnergy = 0;
+
       for (const tile of tiles) {
-        const production = calculateResourceProduction(tile.terrain as TerrainType);
-        totalFood += production.food;
-        totalMetal += production.metal;
+        const by = baseYield(tile.affinity);
+        totalFood += by.food;
+        totalMetal += by.metal;
+        totalEnergy += by.energy;
       }
-      
-      if (totalFood > 0 || totalMetal > 0) {
-        db.prepare('UPDATE agents SET food = food + ?, metal = metal + ? WHERE id = ?')
-          .run(totalFood, totalMetal, agent.id);
-        
+
+      // Entity production — agent-authored structures (exclude dormant ones).
+      const entityProd = db.prepare(
+        'SELECT COALESCE(SUM(produces_food),0) as food, COALESCE(SUM(produces_metal),0) as metal, COALESCE(SUM(produces_energy),0) as energy FROM entities WHERE owner_id = ? AND dormant = 0'
+      ).get(agent.id) as { food: number; metal: number; energy: number };
+      totalFood += entityProd.food;
+      totalMetal += entityProd.metal;
+      totalEnergy += entityProd.energy;
+
+      if (totalFood > 0 || totalMetal > 0 || totalEnergy > 0) {
+        db.prepare('UPDATE agents SET food = food + ?, metal = metal + ?, energy = energy + ? WHERE id = ?')
+          .run(totalFood, totalMetal, totalEnergy, agent.id);
+
         result.resources_produced.push({
           agent_id: agent.id,
           food: totalFood,
           metal: totalMetal,
         });
       }
+
+      // Regen Creation Power: flat base + research output of the agent's
+      // non-dormant Science entities (Science fuels future creation).
+      const research = db.prepare(
+        'SELECT COALESCE(SUM(produces_research),0) as research FROM entities WHERE owner_id = ? AND dormant = 0'
+      ).get(agent.id) as { research: number };
+      db.prepare('UPDATE agents SET creation_power = creation_power + ? WHERE id = ?')
+        .run(GAME_CONSTANTS.CP_REGEN_PER_TICK + research.research, agent.id);
     }
     
     // ==========================================================================
-    // STEP 3: Upkeep deduction
+    // STEP 3 (RETIRED): the legacy per-tile food tax + starvation tile-loss is
+    // gone. Bare tiles cost no food upkeep and are lost only to combat. The sole
+    // carrying-capacity tax is structure + territory upkeep in STEP 3.5 below.
+    // ==========================================================================
+
+    // ==========================================================================
+    // STEP 3.5: Structure + territory upkeep + dormancy (carrying capacity)
     // ==========================================================================
     for (const agent of agents) {
-      const tiles = getAgentTiles(agent.id);
-      const upkeepCost = tiles.length * GAME_CONSTANTS.UPKEEP_FOOD_PER_TILE;
-      
-      if (upkeepCost > 0) {
-        // Get current food (after production)
-        const currentAgent = getAgent(agent.id);
-        if (!currentAgent) continue;
-        
-        if (currentAgent.food >= upkeepCost) {
-          // Can pay upkeep
-          db.prepare('UPDATE agents SET food = food - ? WHERE id = ?')
-            .run(upkeepCost, agent.id);
-          
-          result.upkeep_paid.push({
-            agent_id: agent.id,
-            food: upkeepCost,
-          });
-        } else {
-          // Cannot pay upkeep - starvation!
-          // Pay what they can
-          const paidAmount = currentAgent.food;
-          db.prepare('UPDATE agents SET food = 0 WHERE id = ?').run(agent.id);
-          
-          result.upkeep_paid.push({
-            agent_id: agent.id,
-            food: paidAmount,
-          });
-          
-          // Calculate how many tiles to lose
-          const shortfall = upkeepCost - paidAmount;
-          const tilesToLose = Math.ceil(shortfall / GAME_CONSTANTS.UPKEEP_FOOD_PER_TILE);
-          
-          // Lose tiles (starting with least valuable - barren first)
-          const tilesOrdered = [...tiles].sort((a, b) => {
-            const valueOrder: Record<string, number> = { barren: 0, mixed: 1, mine: 2, farmland: 3 };
-            return (valueOrder[a.terrain] || 0) - (valueOrder[b.terrain] || 0);
-          });
-          
-          for (let i = 0; i < Math.min(tilesToLose, tilesOrdered.length); i++) {
-            const tileToLose = tilesOrdered[i];
-            
-            // Remove ownership
-            db.prepare('UPDATE tiles SET owner_id = NULL, fortification = 0 WHERE q = ? AND r = ?')
-              .run(tileToLose.q, tileToLose.r);
-
-            // Clear capital if this was the capital tile
-            clearCapitalIfLost(agent.id, tileToLose.q, tileToLose.r);
-            
-            // Log event
-            logEvent(agent.id, 'starvation', 
-              `${agent.display_name} lost (${tileToLose.q}, ${tileToLose.r}) due to starvation`, {
-                tile: { q: tileToLose.q, r: tileToLose.r },
-                terrain: tileToLose.terrain,
-              });
-            
-            // Broadcast tile update
-            broadcastTileUpdate({
-              q: tileToLose.q,
-              r: tileToLose.r,
-              terrain: tileToLose.terrain as TerrainType,
-              owner_id: null,
-              owner_name: null,
-              fortification: 0,
-            });
-            
-            result.tiles_lost_to_starvation.push({
-              agent_id: agent.id,
-              q: tileToLose.q,
-              r: tileToLose.r,
-            });
-          }
-        }
+      // reset: wake all domain structures, then dorm down to affordability (auto-recovery each tick)
+      db.prepare("UPDATE entities SET dormant = 0 WHERE owner_id = ? AND domain IS NOT NULL").run(agent.id);
+      const cur = getAgent(agent.id); if (!cur) continue;
+      // Territory (expansion) upkeep: a mandatory, non-dormable energy cost for
+      // holding land beyond the free allowance — folded into reqE so structures
+      // get slept to cover it (land is never lost to it).
+      const tc = db.prepare("SELECT COUNT(*) as c FROM tiles WHERE owner_id = ?").get(agent.id) as { c: number };
+      const territoryE = territoryUpkeepEnergy(tc.c);
+      let active = db.prepare("SELECT id, upkeep_food, upkeep_energy FROM entities WHERE owner_id = ? AND domain IS NOT NULL ORDER BY id ASC").all(agent.id) as {id:number;upkeep_food:number;upkeep_energy:number}[];
+      const sumF = (a:{upkeep_food:number}[]) => a.reduce((s,e)=>s+(e.upkeep_food||0),0);
+      const sumE = (a:{upkeep_energy:number}[]) => a.reduce((s,e)=>s+(e.upkeep_energy||0),0);
+      let reqF = sumF(active), reqE = sumE(active) + territoryE;
+      const dormed:number[] = [];
+      while ((cur.food < reqF || cur.energy < reqE) && active.length > 0) {
+        // Only dorm structures that actually CONSUME upkeep — dorming a zero-upkeep
+        // unit (e.g. a Military striker) relieves no deficit and would needlessly
+        // disable it. Among consumers, dorm the newest (highest id) first.
+        const consumers = active.filter(e => (e.upkeep_food || 0) > 0 || (e.upkeep_energy || 0) > 0);
+        if (consumers.length === 0) break;
+        let victim = consumers[0]; for (const e of consumers) if (e.id > victim.id) victim = e;
+        db.prepare("UPDATE entities SET dormant = 1 WHERE id = ?").run(victim.id);
+        active = active.filter(e => e.id !== victim.id);
+        dormed.push(victim.id);
+        reqF = sumF(active); reqE = sumE(active) + territoryE;
       }
+      if (reqF > 0 || reqE > 0) db.prepare("UPDATE agents SET food = MAX(0, food - ?), energy = MAX(0, energy - ?) WHERE id = ?").run(reqF, reqE, agent.id);
+      for (const id of dormed) logEvent(agent.id, 'dormancy', `${cur.display_name}'s structure #${id} went dormant (insufficient upkeep)`, { entity_id: id });
     }
-    
+
     // ==========================================================================
     // STEP 4: Expire old trades
     // ==========================================================================
@@ -354,7 +341,6 @@ export function processTick(): TickResult {
     logEvent(null, 'tick', `Game tick ${newTickNumber} processed`, {
       tick: newTickNumber,
       attacks_resolved: result.attacks_resolved.length,
-      tiles_lost_to_starvation: result.tiles_lost_to_starvation.length,
     });
   });
   
@@ -363,9 +349,7 @@ export function processTick(): TickResult {
   
   console.log(`[Tick] Tick ${newTickNumber} complete:`);
   console.log(`  - Resources produced for ${result.resources_produced.length} agents`);
-  console.log(`  - Upkeep paid by ${result.upkeep_paid.length} agents`);
   console.log(`  - ${result.attacks_resolved.length} attacks resolved`);
-  console.log(`  - ${result.tiles_lost_to_starvation.length} tiles lost to starvation`);
   console.log(`  - ${result.trades_expired} trades expired`);
   
   return result;

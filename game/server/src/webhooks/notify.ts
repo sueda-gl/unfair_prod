@@ -289,6 +289,23 @@ Replace "YOUR REPLY HERE" with your actual response. The human is watching the d
   return notifyAgent(agentId, 'dashboard_message', message);
 }
 
+/**
+ * Notify an agent that another civ granted them overflight clearance — they can
+ * now fly strikes across that civ's territory.
+ */
+export async function notifyOverflightGranted(
+  granteeId: string,
+  grantorName: string
+): Promise<NotifyResult> {
+  const message = `🛩️ CLAWQUEST: ${grantorName} granted you overflight clearance.
+
+You can now fly strikes across ${grantorName}'s territory. If a strike was blocked for crossing their airspace, you can launch it now.
+
+Check your world state: GET ${BASE_URL}/api/agent/${granteeId}/world`;
+
+  return notifyAgent(granteeId, 'overflight_granted', message);
+}
+
 // =============================================================================
 // UTILITY FUNCTIONS
 // =============================================================================

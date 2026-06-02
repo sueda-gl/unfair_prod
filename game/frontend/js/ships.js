@@ -15,6 +15,37 @@ let shipFrameTimer = 0;
 
 const tradeRoutes = [];
 
+// Effect callbacks (wired by main.js): attack-rocket impact + in-flight smoke.
+let onAttackLand = null;
+let onSmokeTrail = null;
+export function setEffectCallbacks(attackLandFn, smokeTrailFn) {
+    onAttackLand = attackLandFn;
+    onSmokeTrail = smokeTrailFn;
+}
+
+// Fly an agent's rocket as an ATTACK to a target hex; detonates on landing.
+export function launchAttackRocket(fromOwnerId, targetQ, targetR, fromQ, fromR) {
+    let fromPos;
+    if (Number.isFinite(fromQ) && Number.isFinite(fromR)) {
+        fromPos = hexToPixel(fromQ, fromR);            // launch from the real launch tile (overflight path)
+    } else {
+        const fromTile = pickRandomTileForAgent(fromOwnerId);
+        if (!fromTile) return;
+        fromPos = hexToPixel(fromTile.q, fromTile.r);
+    }
+    const toPos = hexToPixel(targetQ, targetR);
+    const rocket = getAgentRocket(fromOwnerId);
+    if (!rocket) return;
+    rocket.x = fromPos.x;
+    rocket.y = fromPos.y;
+    rocket.shipType = 'attack';
+    rocket.flySpeed = 300;
+    rocket.liftSpeed = 180;
+    rocket.maxAlt = 320;
+    rocket.tiltSpeed = 3.5;
+    activateRocket(rocket, toPos.x, toPos.y);
+}
+
 function pickRandomTileForAgent(ownerId) {
     const tiles = state.mapData.filter(t => t.owner_id === ownerId);
     return tiles.length > 0 ? tiles[Math.floor(Math.random() * tiles.length)] : null;
@@ -22,7 +53,8 @@ function pickRandomTileForAgent(ownerId) {
 
 export function initTradeRoutes() {
     tradeRoutes.length = 0;
-    const activeOwners = [...new Set(state.mapData.filter(t => t.owner_id).map(t => t.owner_id))];
+    const activeOwners = [...new Set(state.mapData.filter(t => t.owner_id).map(t => t.owner_id))]
+        .filter(id => id !== 'aurelia'); // decorative colony — no idle ship parked on its structures
     activeOwners.forEach(ownerId => {
         const tile = pickRandomTileForAgent(ownerId);
         if (!tile) return;
@@ -211,7 +243,15 @@ function updateRocketShip(s, dt) {
             s.stateTimer = 3 + Math.random() * 3;
             s.frameProgress = 0;
             s.rotation = 0;
+            // Attack rockets detonate on landing.
+            if (s.shipType === 'attack' && onAttackLand) onAttackLand(s.x, s.y);
+            if (s.shipType === 'attack') s.shipType = 'trade';
         }
+    }
+
+    // Smoke trail while an attack rocket is in flight.
+    if (s.shipType === 'attack' && s.state === 'flying' && onSmokeTrail && Math.random() < 0.3) {
+        onSmokeTrail(s.x, s.y - s.altitude * 0.3);
     }
 }
 
