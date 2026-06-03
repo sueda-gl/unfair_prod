@@ -17,29 +17,43 @@ let planetFrameTimer = 0;
 const bgStars = new Image();
 bgStars.src = 'assets/bg-stars4.png';
 
-export function drawStars() {
-    const { ctx, canvas } = state;
-    // Dark starfield image, scaled to COVER the canvas (corners crop off any
-    // reference UI remnants). Static — no repeating/parallax artifacts.
-    ctx.fillStyle = '#05060c';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+// The starfield + vignette are STATIC (depend only on canvas size), so compose
+// them ONCE into an offscreen canvas and blit that each frame — instead of
+// rescaling the ~2MB image and rebuilding a full-screen gradient 60×/second.
+let bgCache = null;
+let bgCacheKey = '';
+function buildBgCache(w, h) {
+    const c = (bgCache && bgCache.width === w && bgCache.height === h) ? bgCache : document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#05060c';
+    g.fillRect(0, 0, w, h);
     if (!window.HIDE_STARFIELD && bgStars.complete && bgStars.naturalWidth) {
         const iw = bgStars.naturalWidth, ih = bgStars.naturalHeight;
-        const s = Math.max(canvas.width / iw, canvas.height / ih);
+        const s = Math.max(w / iw, h / ih);
         const dw = iw * s, dh = ih * s;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bgStars, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        g.imageSmoothingEnabled = false;
+        g.drawImage(bgStars, (w - dw) / 2, (h - dh) / 2, dw, dh);
     }
-    // Vignette: fade the backdrop to dark at the edges/corners so it starts and
-    // ends in darkness (seamless, no visible image boundary; focuses the centre).
-    const cx = canvas.width / 2, cy = canvas.height / 2;
-    const vg = ctx.createRadialGradient(cx, cy, Math.min(canvas.width, canvas.height) * 0.26,
-        cx, cy, Math.max(canvas.width, canvas.height) * 0.62);
+    const cx = w / 2, cy = h / 2;
+    const vg = g.createRadialGradient(cx, cy, Math.min(w, h) * 0.26, cx, cy, Math.max(w, h) * 0.62);
     vg.addColorStop(0, 'transparent');
     vg.addColorStop(0.55, 'rgba(2,3,8,0.65)');
     vg.addColorStop(1, '#000000');   // pure black corners
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = vg;
+    g.fillRect(0, 0, w, h);
+    return c;
+}
+
+export function drawStars() {
+    const { ctx, canvas } = state;
+    const w = canvas.width, h = canvas.height;
+    // rebuild only on resize or once the starfield image finishes loading
+    const ready = (!window.HIDE_STARFIELD && bgStars.complete && bgStars.naturalWidth) ? 1 : 0;
+    const key = `${w}x${h}x${ready}`;
+    if (key !== bgCacheKey) { bgCache = buildBgCache(w, h); bgCacheKey = key; }
+    ctx.drawImage(bgCache, 0, 0);
+    ctx.imageSmoothingEnabled = false;   // preserve prior side-effect for crisp tiles/sprites
 }
 
 export function drawPlanet(dt) {
@@ -112,6 +126,22 @@ export function drawUnclaimedBackground() {
     ctx.restore();
 }
 
+// TILE_WASH is a constant global tint applied to every tile. Baking it into a
+// cached offscreen copy of each tile ONCE avoids setting ctx.filter per tile per
+// frame (one of the most expensive 2D-canvas ops). Output is visually identical.
+const washedTiles = {};
+function washedTile(key, img) {
+    let c = washedTiles[key];
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.filter = window.TILE_WASH;
+    g.drawImage(img, 0, 0);
+    washedTiles[key] = c;
+    return c;
+}
+
 function drawTileSprite(tileName, cx, cy, sizeMul = 1) {
     const { ctx } = state;
     const tileDef = TILES[tileName];
@@ -129,17 +159,37 @@ function drawTileSprite(tileName, cx, cy, sizeMul = 1) {
     const scale = (TILE_SCALE_UP[key] || 1) * sizeMul;
     const w = TILE_W * scale;
     const h = TILE_H * scale;
+    const dx = cx - w / 2, dy = cy - h / 2;
     const f = state.tileFilter;
-    let filt = '';
-    if (f && (f.hue || f.sat !== 100 || f.bright !== 100)) filt = `hue-rotate(${f.hue}deg) saturate(${f.sat}%) brightness(${f.bright}%)`;
-    if (window.TILE_WASH) filt = filt ? `${filt} ${window.TILE_WASH}` : window.TILE_WASH;
-    if (filt) {
+    const hasDyn = f && (f.hue || f.sat !== 100 || f.bright !== 100);
+    if (hasDyn) {
+        // dev tilecolor tool active → per-draw filter (rare; composes the wash too)
+        let filt = `hue-rotate(${f.hue}deg) saturate(${f.sat}%) brightness(${f.bright}%)`;
+        if (window.TILE_WASH) filt += ` ${window.TILE_WASH}`;
         ctx.filter = filt;
-        ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+        ctx.drawImage(img, dx, dy, w, h);
         ctx.filter = 'none';
+    } else if (window.TILE_WASH) {
+        // common case: draw the once-baked washed copy → no per-tile ctx.filter
+        ctx.drawImage(washedTile(key, img), dx, dy, w, h);
     } else {
-        ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+        ctx.drawImage(img, dx, dy, w, h);
     }
+}
+
+// Cached per-owner glow gradient (alpha=1 baseline; the animated alpha is applied
+// via ctx.globalAlpha at draw time). Reused across tiles & frames — same context,
+// and the local geometry is identical for every tile (centre 0,0, constant radii).
+const glowGradCache = {};
+function glowGrad(ctx, ownerColor, rgb) {
+    let g = glowGradCache[ownerColor];
+    if (g) return g;
+    g = ctx.createRadialGradient(0, 0, HEX_R * 0.2, 0, 0, HEX_R * 1.2);
+    g.addColorStop(0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`);
+    g.addColorStop(0.6, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.05)`);
+    g.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
+    glowGradCache[ownerColor] = g;
+    return g;
 }
 
 function drawTileLighting(tile, cx, cy) {
@@ -161,24 +211,24 @@ function drawTileLighting(tile, cx, cy) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    const glowR = HEX_R * 1.2;
-    let grad = ctx.createRadialGradient(cx, cy, HEX_R * 0.2, cx, cy, glowR);
-    grad.addColorStop(0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha * 0.15})`);
-    grad.addColorStop(0.6, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha * 0.05})`);
-    grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
-    ctx.fillStyle = grad;
+    // glow: reuse the cached per-owner gradient, animate brightness via globalAlpha
+    // (stops are baked at the alpha=1 baseline, so globalAlpha=alpha reproduces the
+    // original alpha*0.15 / alpha*0.05 stops exactly). Centre is 0,0 (see drawAllTiles).
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = glowGrad(ctx, ownerColor, rgb);
     ctx.beginPath();
-    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.arc(cx, cy, HEX_R * 1.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 1;
 
     // Fortification: brighter core for fortified tiles
     if (tile.fortification > 0) {
         const fortAlpha = Math.min(0.6, tile.fortification * 0.05);
-        grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, HEX_R * 0.5);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${fortAlpha})`);
-        grad.addColorStop(0.5, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${fortAlpha * 0.5})`);
-        grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
-        ctx.fillStyle = grad;
+        const fgrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, HEX_R * 0.5);
+        fgrad.addColorStop(0, `rgba(255, 255, 255, ${fortAlpha})`);
+        fgrad.addColorStop(0.5, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${fortAlpha * 0.5})`);
+        fgrad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
+        ctx.fillStyle = fgrad;
         ctx.beginPath();
         ctx.arc(cx, cy, HEX_R * 0.5, 0, Math.PI * 2);
         ctx.fill();

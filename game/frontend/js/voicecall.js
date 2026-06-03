@@ -38,6 +38,12 @@ const DEBUG = new URLSearchParams(location.search).has('debug'); // ?debug=1 →
 // ───────────────────────────────────────────── UI ─────────────────────────────
 function injectUI() {
   if (document.getElementById('sc-call-root')) return;
+  // the call UI uses pixel fonts; the host deck doesn't load them, so inject them here
+  if (!document.getElementById('sc-pixfonts')) {
+    const fl = document.createElement('link'); fl.id = 'sc-pixfonts'; fl.rel = 'stylesheet';
+    fl.href = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap';
+    document.head.appendChild(fl);
+  }
   const style = document.createElement('style');
   style.textContent = `
   #sc-call-root, #sc-call-root * { box-sizing: border-box; font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace; }
@@ -45,36 +51,47 @@ function injectUI() {
   .sc-card { pointer-events: auto; position: absolute; background: rgba(8,14,20,.92); border: 1px solid rgba(0,229,204,.35);
     border-radius: 14px; color: #cfe9e6; box-shadow: 0 16px 50px rgba(0,0,0,.6), 0 0 0 1px rgba(0,229,204,.08) inset; backdrop-filter: blur(8px); }
   .sc-hidden { display: none !important; }
-  #sc-incoming { top: 28px; left: 50%; transform: translateX(-50%); width: 340px; padding: 18px 20px; text-align: center; }
-  #sc-incoming .sc-sub { font-size: 11px; letter-spacing: .14em; color: #00e5cc; text-transform: uppercase; opacity: .85; }
-  #sc-incoming .sc-name { font-size: 22px; font-weight: 700; margin: 8px 0 2px; color: #eafffb; }
-  #sc-incoming .sc-line { font-size: 12px; color: #8fb6b1; margin-bottom: 14px; }
-  .sc-avatar { width: 56px; height: 56px; border-radius: 50%; margin: 0 auto; display:flex; align-items:center; justify-content:center;
-    background: radial-gradient(circle at 35% 30%, #0d3b39, #07211f); border: 2px solid rgba(0,229,204,.5); font-size: 22px; font-weight: 700; color:#00e5cc; }
-  .sc-pulse { animation: scpulse 1.4s infinite; }
-  @keyframes scpulse { 0%{box-shadow:0 0 0 0 rgba(0,229,204,.5)} 70%{box-shadow:0 0 0 18px rgba(0,229,204,0)} 100%{box-shadow:0 0 0 0 rgba(0,229,204,0)} }
-  .sc-btns { display: flex; gap: 12px; justify-content: center; }
-  .sc-btn { pointer-events:auto; border: none; border-radius: 10px; padding: 11px 18px; font-size: 13px; font-weight: 700; cursor: pointer; letter-spacing: .05em; }
-  .sc-accept { background: #00e5cc; color: #04201d; } .sc-accept:hover { background: #2bf2dd; }
-  .sc-decline { background: #e53e6b; color: #fff; }
-  #sc-incall { bottom: 26px; left: 50%; transform: translateX(-50%); width: min(640px, 94vw); padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
-  #sc-parts { display: flex; gap: 14px; }
-  .sc-part { text-align:center; cursor:pointer; opacity:.55; transition:opacity .15s; }
+  /* ── INCOMING CALL — the pixel-art panel asset; Accept/Decline are transparent hit areas over the baked keys ── */
+  #sc-incoming { top: 40px; left: 50%; transform: translateX(-50%); width: 440px; aspect-ratio: 1511 / 1023; padding: 0;
+    background: url('assets/ui/call-incoming.png') no-repeat center / 100% 100%;
+    border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+    image-rendering: pixelated; filter: drop-shadow(0 18px 40px rgba(0,0,0,.6));
+    animation: sc-in-pop .22s steps(4,end) both; }
+  @keyframes sc-in-pop { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+  #sc-incoming .sc-hit { position: absolute; top: 61.5%; height: 19%; background: transparent; border: 0; border-radius: 7px; cursor: pointer; padding: 0; transition: background .1s; }
+  #sc-incoming .sc-hit:focus { outline: none; }
+  #sc-incoming .sc-hit:hover { background: rgba(255,255,255,.07); }
+  #sc-incoming .sc-accept { left: 14.5%; width: 33%; }
+  #sc-incoming .sc-decline { left: 51%; width: 33%; }
+  /* ── IN-CALL — the pixel-art bar asset; avatar in the baked ring, readout in the centre, hit areas over the baked buttons ── */
+  #sc-incall { bottom: 22px; left: 50%; transform: translateX(-50%); width: 560px; max-width: 94vw; aspect-ratio: 2170 / 725; padding: 0; display: block;
+    background: url('assets/ui/call-incall.png') no-repeat center / 100% 100%;
+    border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+    image-rendering: pixelated; filter: drop-shadow(0 16px 36px rgba(0,0,0,.6));
+    animation: sc-in-pop .22s steps(4,end) both; }
+  /* participant avatar(s) dropped into the baked teal ring on the left */
+  #sc-parts { position:absolute; left:11.5%; top:48%; transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center; gap:4px; }
+  .sc-part { cursor:pointer; opacity:.5; transition:opacity .15s; display:flex; flex-direction:column; align-items:center; }
   .sc-part.sc-floor { opacity:1; }
-  .sc-part .sc-pa { width:44px;height:44px;border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;
-    font-size:17px;font-weight:700;background:radial-gradient(circle at 35% 30%, #13202b, #0a131a);border:2px solid #2a3b46; transition:border-color .1s, transform .08s; }
-  .sc-part .sc-pn { font-size:9px;letter-spacing:.1em;color:#8fb6b1;margin-top:3px;text-transform:uppercase; }
-  .sc-part.sc-speaking .sc-pa { transform: scale(1.1); }
-  #sc-incall .sc-mid { flex: 1; min-width: 0; }
+  .sc-part .sc-pa { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-family:'Press Start 2P', monospace; font-size:15px; line-height:1; background:transparent; border:0; transition:transform .08s; }
+  .sc-part .sc-pn { display:none; }
+  .sc-part.sc-speaking .sc-pa { transform: scale(1.12); }
+  /* centre readout: speaker · timer · live caption */
+  #sc-incall .sc-mid { position:absolute; left:24%; right:36%; top:24%; bottom:24%; display:flex; flex-direction:column; justify-content:center; min-width:0; }
   #sc-incall .sc-top { display:flex; align-items:center; gap:10px; }
-  #sc-incall .sc-nm { font-weight: 700; font-size: 12px; letter-spacing:.08em; text-transform:uppercase; }
-  #sc-incall .sc-timer { font-size: 11px; color: #00e5cc; opacity: .8; margin-left:auto; }
-  #sc-incall .sc-cap { font-size: 13px; color: #d6efeb; margin-top: 4px; min-height: 18px; line-height: 1.35; overflow: hidden;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .sc-icon-btn { pointer-events:auto; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); color:#cfe9e6; cursor:pointer; font-size:15px; }
-  .sc-icon-btn:hover { background: rgba(255,255,255,.12); }
-  .sc-patch-btn { border-color: rgba(176,107,255,.5); color:#c79bff; }
-  .sc-hang-btn { background: #e53e6b; border-color:#e53e6b; color:#fff; }
+  #sc-incall .sc-nm { font-family:'Press Start 2P', monospace; font-size:9px; letter-spacing:.04em; text-transform:uppercase; color:#eafffb; }
+  #sc-incall .sc-timer { font-family:'VT323', monospace; font-size:16px; color:#46d8c6; margin-left:auto; }
+  #sc-incall .sc-cap { font-family:'VT323', monospace; font-size:16px; color:#d6efeb; margin-top:3px; min-height:16px; line-height:1.1; overflow:hidden;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  /* transparent hit areas over the baked +, mic, ✕ buttons */
+  #sc-incall .sc-icon-btn { position:absolute; top:36%; width:7%; aspect-ratio:1; border-radius:50%; border:0; background:transparent; color:transparent; cursor:pointer; padding:0; font-size:0; transition:background .1s; }
+  #sc-incall .sc-icon-btn:hover { background: rgba(255,255,255,.10); }
+  #sc-incall .sc-patch-btn { left:70%; }
+  #sc-incall #sc-mute { left:79%; }
+  #sc-incall .sc-hang-btn { left:87.5%; }
+  #sc-incall .sc-muted { background: rgba(229,62,107,.22); }
+  #sc-incall .sc-muted::after { content:""; position:absolute; left:50%; top:50%; width:58%; height:0; border-top:3px solid #ff5b78; transform:translate(-50%,-50%) rotate(45deg); }
   #sc-dev { pointer-events:auto; position: fixed; bottom: 14px; right: 14px; z-index: 9001; background: rgba(0,229,204,.14);
     border: 1px solid rgba(0,229,204,.4); color: #00e5cc; border-radius: 999px; padding: 8px 14px; font-size: 12px; cursor: pointer; }`;
   document.head.appendChild(style);
@@ -83,14 +100,8 @@ function injectUI() {
   root.id = 'sc-call-root';
   root.innerHTML = `
     <div id="sc-incoming" class="sc-card sc-hidden">
-      <div class="sc-sub">Incoming transmission</div>
-      <div class="sc-avatar sc-pulse" id="sc-in-av">A</div>
-      <div class="sc-name" id="sc-in-name">ALEX</div>
-      <div class="sc-line">Your AI commander is calling…</div>
-      <div class="sc-btns">
-        <button class="sc-btn sc-accept" id="sc-accept">Accept</button>
-        <button class="sc-btn sc-decline" id="sc-decline">Decline</button>
-      </div>
+      <button class="sc-hit sc-accept" id="sc-accept" aria-label="Accept call"></button>
+      <button class="sc-hit sc-decline" id="sc-decline" aria-label="Decline call"></button>
     </div>
     <div id="sc-incall" class="sc-card sc-hidden">
       <div id="sc-parts"></div>
@@ -98,9 +109,9 @@ function injectUI() {
         <div class="sc-top"><span class="sc-nm" id="sc-speaker">—</span><span class="sc-timer" id="sc-timer">00:00</span></div>
         <div class="sc-cap" id="sc-cap">connecting…</div>
       </div>
-      <button class="sc-icon-btn sc-patch-btn" id="sc-patch" title="Patch in Voidnav">＋</button>
-      <button class="sc-icon-btn" id="sc-mute" title="Mute mic">🎙</button>
-      <button class="sc-icon-btn sc-hang-btn" id="sc-hang" title="Hang up">✕</button>
+      <button class="sc-icon-btn sc-patch-btn" id="sc-patch" title="Patch in Voidnav"></button>
+      <button class="sc-icon-btn" id="sc-mute" title="Mute mic"></button>
+      <button class="sc-icon-btn sc-hang-btn" id="sc-hang" title="Hang up"></button>
     </div>`;
   document.body.appendChild(root);
 
@@ -127,10 +138,12 @@ function renderParts() {
   const row = document.getElementById('sc-parts'); if (!row) return;
   row.innerHTML = parts.map((p) => `
     <div class="sc-part ${p.id === floorId ? 'sc-floor' : ''} ${p.audioActive ? 'sc-speaking' : ''}" data-id="${p.id}">
-      <div class="sc-pa" style="border-color:${p.id === floorId ? (AVATAR_COLORS[p.id] || AVATAR_COLORS.default) : '#2a3b46'};color:${AVATAR_COLORS[p.id] || AVATAR_COLORS.default}">${p.name[0]}</div>
+      <div class="sc-pa" style="color:${AVATAR_COLORS[p.id] || AVATAR_COLORS.default}">${p.id === 'alex' ? '' : (p.name[0] || '?')}</div>
       <div class="sc-pn">${p.name}</div>
     </div>`).join('');
-  row.querySelectorAll('.sc-part').forEach((el) => { el.onclick = () => setFloor(el.dataset.id); });
+  row.querySelectorAll('.sc-part').forEach((el) => {
+    el.onclick = () => setFloor(el.dataset.id);
+  });
 }
 
 // ─────────────────────────────────────────── ringtone ─────────────────────────
@@ -154,8 +167,8 @@ function stopRing() { if (ringInt) { clearInterval(ringInt); ringInt = null; } t
 function ring(detail = {}) {
   injectUI();
   const nm = detail.name || 'ALEX';
-  document.getElementById('sc-in-name').textContent = nm;
-  document.getElementById('sc-in-av').textContent = (nm[0] || 'A');
+  const nmEl = document.getElementById('sc-in-name'); if (nmEl) nmEl.textContent = nm;
+  const avEl = document.getElementById('sc-in-av'); if (avEl) avEl.textContent = (nm[0] || 'A');
   hide('sc-incall'); show('sc-incoming'); startRing();
 }
 
@@ -374,7 +387,7 @@ function startTimer() {
 function toggleMute() {
   micMuted = !micMuted; applyMic();
   const b = document.getElementById('sc-mute');
-  if (b) { b.textContent = micMuted ? '🔇' : '🎙'; b.style.opacity = micMuted ? '0.5' : '1'; }
+  if (b) b.classList.toggle('sc-muted', micMuted);   // baked mic icon + a red slash overlay when muted
 }
 
 function hangup() {

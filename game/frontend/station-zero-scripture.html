@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Scripture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cinzel+Decorative:wght@700;900&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Oxanium:wght@600;700&display=swap" rel="stylesheet">
+<!-- SCRIPTURE — illuminated open book; each page opens a stylised reader. -->
+<style>
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{ background:transparent; overflow:hidden; font-family:'EB Garamond',Georgia,serif; -webkit-font-smoothing:antialiased; }
+  .wrap{ height:100vh; display:grid; place-items:center; padding:4px; }
+  .book{ height:97%; aspect-ratio:1377/968; position:relative;
+    background:url('assets/ui/scripture-book-cut.png') center/100% 100% no-repeat; }
+
+  /* ── clickable illuminated page covers ── */
+  .cover{ position:absolute; top:18%; bottom:24%; cursor:pointer; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:9px; text-align:center; transition:transform .14s; }
+  .cover:hover{ transform:translateY(-2px); }
+  .cover.left{ left:26%; right:53.8%; } .cover.right{ left:53.8%; right:26%; }
+  .cover .ttl{ font-family:'Cinzel',serif; font-weight:700; font-size:13px; letter-spacing:2.5px; line-height:1.5;
+    color:#6e4d1d; text-shadow:0 1px 0 rgba(250,242,218,.75); }
+  .cover .sub{ font-family:'Cinzel',serif; font-size:8px; letter-spacing:3px; color:#9a7331; margin-top:2px; }
+  .cover .fl{ color:#b08636; font-size:13px; letter-spacing:6px; opacity:.9; }
+  .cover .read{ font-family:'Cinzel',serif; font-size:8.5px; font-weight:600; letter-spacing:2.5px; text-transform:uppercase;
+    color:#7a571f; padding:4px 12px; border:1px solid rgba(122,87,31,.55); border-radius:2px;
+    background:linear-gradient(180deg, rgba(250,240,214,.5), rgba(214,190,140,.4)); box-shadow:0 1px 2px rgba(80,55,20,.25); }
+  .cover:hover .read{ color:#4a3413; border-color:#7a571f; }
+
+  /* ───────── stylised READER ───────── */
+  #reader{ position:fixed; inset:0; display:none; place-items:center; z-index:10; background:rgba(5,7,12,.62); backdrop-filter:blur(2.5px); }
+  #reader.on{ display:grid; }
+  .rpanel{ position:relative; width:min(760px,92%); max-height:90vh; display:flex; flex-direction:column; overflow:hidden;
+    border-radius:6px; border:1px solid #b9892f;
+    background:
+      radial-gradient(130% 90% at 50% -10%, rgba(255,250,235,.65), rgba(0,0,0,0) 55%),
+      repeating-linear-gradient(0deg, rgba(120,90,40,.035) 0 25px, rgba(120,90,40,.07) 25px 26px),
+      linear-gradient(180deg,#efe6cf,#e3d6b6);
+    box-shadow:0 22px 70px rgba(0,0,0,.6), inset 0 0 60px rgba(120,86,30,.18), inset 0 0 0 4px rgba(70,216,198,.5);
+  }
+  /* ornate corner brackets */
+  .rpanel .cn{ position:absolute; width:20px; height:20px; border:2px solid #b9892f; z-index:3; }
+  .rpanel .cn.tl{ top:7px; left:7px; border-right:0; border-bottom:0; }
+  .rpanel .cn.tr{ top:7px; right:7px; border-left:0; border-bottom:0; }
+  .rpanel .cn.bl{ bottom:7px; left:7px; border-right:0; border-top:0; }
+  .rpanel .cn.br{ bottom:7px; right:7px; border-left:0; border-top:0; }
+
+  .rhead{ display:flex; align-items:center; gap:8px; padding:11px 16px; border-bottom:1px solid rgba(120,86,30,.35); }
+  .rtabs{ display:flex; gap:8px; }
+  .rtabs button{ font-family:'Cinzel',serif; font-size:9.5px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase;
+    color:#7a571f; background:transparent; border:1px solid rgba(122,87,31,.4); border-radius:3px; padding:6px 12px; cursor:pointer; }
+  .rtabs button[aria-current="true"]{ color:#3a2811; border-color:#b9892f; background:rgba(185,137,47,.12); box-shadow:inset 0 -2px 0 #46d8c6; }
+  .rclose{ margin-left:auto; width:28px; height:28px; border-radius:3px; cursor:pointer; font-size:14px; line-height:1;
+    color:#7a571f; background:transparent; border:1px solid rgba(122,87,31,.4); }
+  .rclose:hover{ color:#3a2811; border-color:#b9892f; }
+
+  .rbody{ flex:1 1 auto; overflow-y:auto; padding:26px 38px 30px; color:#33260f; }
+  .rcycle{ text-align:center; font-family:'Cinzel',serif; font-size:10px; font-weight:600; letter-spacing:4px; text-transform:uppercase; color:#9a6b25; }
+  .rtitle{ text-align:center; font-family:'Cinzel',serif; font-weight:700; font-size:26px; line-height:1.15; margin:6px 0 2px; color:#5a3c12;
+    text-shadow:0 1px 0 rgba(255,248,224,.7); }
+  .flourish{ text-align:center; color:#b08636; font-size:13px; letter-spacing:8px; margin:8px 0 16px; position:relative; }
+  .flourish::before,.flourish::after{ content:""; position:absolute; top:50%; width:30%; height:1px; background:linear-gradient(90deg,rgba(0,0,0,0),#c2a35e); }
+  .flourish::before{ left:6%; } .flourish::after{ right:6%; transform:scaleX(-1); }
+  .rtext{ font-family:'EB Garamond',Georgia,serif; font-size:18px; line-height:1.8; }
+  .rbody.voice .rtext{ font-style:italic; color:#473512; }
+  .rtext::first-letter{ font-family:'Cinzel Decorative',serif; font-weight:900; font-size:3.6em; line-height:.74; float:left;
+    margin:6px 10px 0 0; color:#9a6b25; text-shadow:1px 1px 0 rgba(255,246,222,.8); }
+
+  .rnav{ display:flex; align-items:center; gap:12px; padding:11px 16px; border-top:1px solid rgba(120,86,30,.35); }
+  .rnav button{ font-family:'Cinzel',serif; font-size:10px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase;
+    color:#5a3c12; background:linear-gradient(180deg,#f4ecd6,#e1d2ac); border:1px solid #b9892f; border-radius:3px; padding:8px 15px; cursor:pointer;
+    box-shadow:0 1px 2px rgba(80,55,20,.25); }
+  .rnav button:hover:not(:disabled){ background:#fff8e6; }
+  .rnav button:disabled{ opacity:.38; cursor:default; box-shadow:none; }
+  .rnav .rind{ margin-left:auto; font-family:'Cinzel',serif; font-size:10px; letter-spacing:2px; color:#8a6a32; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="book">
+      <div class="cover left" onclick="openReader('world')">
+        <div class="fl">✦</div>
+        <div class="ttl">World<br>Scripture</div>
+        <span class="read">Read ›</span>
+      </div>
+      <div class="cover right" onclick="openReader('our')">
+        <div class="fl">✦</div>
+        <div class="ttl">Our Scripture<div class="sub">Alex's telling</div></div>
+        <span class="read">Read ›</span>
+      </div>
+    </div>
+
+    <div id="reader" onclick="if(event.target===this) closeReader()">
+      <div class="rpanel">
+        <i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
+        <div class="rhead">
+          <div class="rtabs">
+            <button data-vol="world" aria-current="true">World Scripture</button>
+            <button data-vol="our">Our Scripture</button>
+          </div>
+          <button class="rclose" onclick="closeReader()">✕</button>
+        </div>
+        <div class="rbody" id="rbody"></div>
+        <div class="rnav">
+          <button id="rprev" onclick="flip(-1)">◀ Prev</button>
+          <button id="rnext" onclick="flip(1)">Next ▶</button>
+          <span class="rind" id="rind"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const SCRIP = {
+  world: [
+    {cy:'Cycle 41', t:'The Northern Reaches', x:'Voidnav fleets pressed the Everbloom border and seized the (3,-2) holdfast. Everbloom’s western colonies fell quiet, and a long silence settled over the frontier.'},
+    {cy:'Cycle 40', t:'The Aurelian Pact', x:'Eden continued its quiet expansion, founding a fourth colony beyond the Aurelian screen. Aurelia and Natlich formalized a grain pact that reshaped the southern trade lanes.'},
+    {cy:'Cycle 38', t:'The Spire Rises', x:'ALEX’s holdings reached sixteen sectors. A war-spire was raised at the northern gate, its shadow falling across contested ground.'},
+  ],
+  our: [
+    {cy:'Cycle 41', t:'We Let Them Overextend', x:'We didn’t lose ground at the border — we let Voidnav pour into it. Their spearhead sits six hexes from supply now. I want the war-spire finished before they notice how thin they’ve gone.'},
+    {cy:'Cycle 40', t:'Eden, Again', x:'Eden keeps growing and nobody is stopping them. I flagged it for you twice. We are not the ones who should be policing Aurelia’s grain deals — but somebody will have to.'},
+    {cy:'Cycle 38', t:'Sixteen Sectors', x:'Sixteen sectors. Quietly proud of this one. Energy runs tight, though — keep asking me to build and something is going to sleep. I’ll choose what, unless you tell me otherwise.'},
+  ],
+};
+let state = { vol:'world', i:0 };
+function renderReader(){
+  const list = SCRIP[state.vol], e = list[state.i], body = $('rbody');
+  body.className = 'rbody' + (state.vol==='our' ? ' voice' : '');
+  body.innerHTML = `<div class="rcycle">${e.cy}</div><div class="rtitle">${e.t}</div><div class="flourish">❦</div><div class="rtext">${e.x}</div>`;
+  body.scrollTop = 0;
+  $('rind').textContent = `Page ${state.i+1} / ${list.length}`;
+  $('rprev').disabled = state.i===0; $('rnext').disabled = state.i===list.length-1;
+  document.querySelectorAll('.rtabs button').forEach(b=>b.setAttribute('aria-current', b.dataset.vol===state.vol?'true':'false'));
+}
+function openReader(vol){ state.vol=vol||'world'; state.i=0; $('reader').classList.add('on'); renderReader(); }
+function closeReader(){ $('reader').classList.remove('on'); }
+function flip(d){ const n=SCRIP[state.vol].length; state.i=Math.max(0,Math.min(n-1,state.i+d)); renderReader(); }
+window.openReader=openReader; window.closeReader=closeReader; window.flip=flip;
+document.querySelectorAll('.rtabs button').forEach(b=> b.addEventListener('click', ()=>{ state.vol=b.dataset.vol; state.i=0; renderReader(); }));
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeReader(); if(e.key==='ArrowLeft') flip(-1); if(e.key==='ArrowRight') flip(1); });
+</script>
+</body>
+</html>

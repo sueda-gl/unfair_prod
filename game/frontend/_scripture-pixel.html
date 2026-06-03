@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Chronicle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<!-- CHRONICLE — recovered pixel data-slate. World record (teal) vs Alex's telling (orange). -->
+<style>
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{ background:transparent; overflow:hidden; image-rendering:pixelated;
+    font-family:'VT323',monospace; color:#cdd9e8; -webkit-font-smoothing:none; }
+  svg{ shape-rendering:crispEdges; }
+  .wrap{ height:100vh; display:grid; place-items:center; padding:14px; }
+
+  /* ───────────── shared pixel chrome ───────────── */
+  :root{
+    --ink:#070b12; --ink2:#0b121c; --line:#1b2740;
+    --teal:#46d8c6; --teal-glow:rgba(70,216,198,.45);
+    --amber:#ff7a52; --amber-glow:rgba(255,122,82,.5);
+    --txt:#cdd9e8; --dim:#73839f; --faint:#46536f;
+  }
+  /* chamfered "cut-corner" pixel silhouette */
+  .chamf{ clip-path:polygon(0 6px,6px 0, calc(100% - 6px) 0,100% 6px,
+            100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px)); }
+  .pxbtn{ font-family:'Press Start 2P',monospace; font-size:7px; letter-spacing:1px; text-transform:uppercase;
+    color:var(--ac,var(--teal)); background:#0a1018; border:2px solid var(--ac,var(--teal));
+    padding:9px 11px 8px; cursor:pointer; line-height:1; image-rendering:pixelated;
+    box-shadow:3px 3px 0 #02060c; transition:transform .06s steps(2), box-shadow .06s steps(2), background .1s, color .1s; }
+  .pxbtn:hover:not(:disabled){ background:var(--ac,var(--teal)); color:#02060c; }
+  .pxbtn:active:not(:disabled){ transform:translate(3px,3px); box-shadow:0 0 0 #02060c; }
+  .pxbtn:disabled{ opacity:.28; cursor:default; box-shadow:none; }
+  .pxbtn[aria-current="true"]{ background:var(--ac,var(--teal)); color:#02060c; box-shadow:3px 3px 0 #02060c; }
+
+  /* ───────────── LANDING — archive with two volume slates ───────────── */
+  .archive{ width:min(720px,96%); background:var(--ink2); border:2px solid var(--line);
+    box-shadow:0 18px 50px rgba(0,0,0,.6), inset 0 0 60px rgba(2,6,12,.6); padding:0 0 22px;
+    animation:fadein .3s both; }
+  .ah{ display:flex; align-items:center; gap:9px; padding:12px 16px; border-bottom:2px solid var(--line);
+    background:linear-gradient(180deg,#0e1726,#0a111d); }
+  .ah .dot{ width:7px;height:7px; background:var(--teal); box-shadow:0 0 8px var(--teal); animation:blink 1.2s steps(1) infinite; }
+  .ah .t{ font-family:'Press Start 2P',monospace; font-size:9px; letter-spacing:1px; color:var(--txt); }
+  .ah .x{ margin-left:auto; font-size:16px; letter-spacing:2px; color:var(--faint); }
+  .ah-cap{ text-align:center; font-size:18px; letter-spacing:3px; color:var(--dim); padding:14px 0 4px; }
+  .slates{ display:flex; gap:14px; padding:6px 20px 0; }
+  .slate{ flex:1; position:relative; cursor:pointer; text-align:center; padding:24px 14px 18px;
+    background:linear-gradient(180deg,#0c1422,#080d16); border:2px solid var(--ac); color:var(--txt);
+    box-shadow:5px 5px 0 #02060c, inset 0 0 34px rgba(2,6,12,.5);
+    transition:transform .1s steps(2), box-shadow .1s steps(2); animation:slin .35s steps(6) both; }
+  .slate.teal{ --ac:var(--teal); --acg:var(--teal-glow); }
+  .slate.amber{ --ac:var(--amber); --acg:var(--amber-glow); }
+  .slate:nth-child(1){ animation-delay:.05s; } .slate:nth-child(2){ animation-delay:.13s; }
+  .slate:hover{ transform:translate(-2px,-2px); box-shadow:7px 7px 0 #02060c, 0 0 26px var(--acg), inset 0 0 34px rgba(2,6,12,.5); }
+  .slate .sig{ width:34px;height:34px; color:var(--ac); filter:drop-shadow(0 0 7px var(--acg));
+    image-rendering:pixelated; margin-bottom:12px; }
+  .slate .s-t{ font-family:'Press Start 2P',monospace; font-size:11px; line-height:1.7; letter-spacing:1px; color:var(--ac);
+    text-shadow:2px 2px 0 #02060c; }
+  .slate .s-s{ font-size:18px; letter-spacing:1px; color:var(--dim); margin-top:9px; }
+  .slate .s-meta{ font-family:'Press Start 2P',monospace; font-size:6px; letter-spacing:1px; color:var(--faint); margin-top:8px; }
+  .slate .s-go{ display:inline-block; margin-top:15px; font-family:'Press Start 2P',monospace; font-size:7px; letter-spacing:1px;
+    color:#02060c; background:var(--ac); padding:7px 12px; box-shadow:3px 3px 0 #02060c; }
+
+  /* ───────────── READER — pixel codex ───────────── */
+  #reader{ position:fixed; inset:0; display:none; place-items:center; z-index:10;
+    background:rgba(4,7,12,.66); }
+  #reader.on{ display:grid; }
+  .rframe{ --ac:var(--teal); --acg:var(--teal-glow);
+    position:relative; width:min(700px,94%); max-height:90vh; padding:3px; background:var(--ac);
+    box-shadow:0 20px 56px rgba(0,0,0,.65), 0 0 30px var(--acg); animation:pop .18s steps(4) both; }
+  .rframe.vol-our{ --ac:var(--amber); --acg:var(--amber-glow); }
+  .rpanel{ position:relative; display:flex; flex-direction:column; max-height:calc(90vh - 6px); overflow:hidden;
+    background:
+      radial-gradient(120% 80% at 50% -8%, rgba(70,216,198,.07), rgba(0,0,0,0) 55%),
+      linear-gradient(180deg,#0b121c,#06090f); }
+  .rframe.vol-our .rpanel{ background:
+      radial-gradient(120% 80% at 50% -8%, rgba(255,122,82,.08), rgba(0,0,0,0) 55%),
+      linear-gradient(180deg,#0b121c,#06090f); }
+  /* corner rivets */
+  .rframe .riv{ position:absolute; width:5px;height:5px; background:#f3c768; z-index:7; }
+  .riv.tl{ top:-1px;left:-1px;} .riv.tr{ top:-1px;right:-1px;} .riv.bl{ bottom:-1px;left:-1px;} .riv.br{ bottom:-1px;right:-1px;}
+  /* CRT scanlines + flicker, drawn above content */
+  .scan{ position:absolute; inset:0; pointer-events:none; z-index:6;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.16) 2px 4px); mix-blend-mode:multiply; }
+
+  .rhead{ display:flex; align-items:center; gap:7px; padding:11px 14px; border-bottom:2px solid #14203a; }
+  .rtabs{ display:flex; gap:7px; }
+  .rclose{ margin-left:auto; padding:9px 10px 8px; }
+
+  .rbody{ flex:1 1 auto; overflow-y:auto; padding:24px 34px 28px; }
+  .rbody::-webkit-scrollbar{ width:6px; }
+  .rbody::-webkit-scrollbar-thumb{ background:var(--ac); }
+  .rbody::-webkit-scrollbar-track{ background:#0a1018; }
+  .xmit{ display:flex; align-items:center; gap:7px; font-family:'Press Start 2P',monospace; font-size:6.5px;
+    letter-spacing:1px; color:var(--ac); margin-bottom:16px; }
+  .xmit i{ width:6px;height:6px; background:var(--ac); box-shadow:0 0 6px var(--acg); animation:blink 1s steps(1) infinite; }
+  .rcycle{ display:inline-block; font-family:'Press Start 2P',monospace; font-size:7px; letter-spacing:1px;
+    color:var(--ac); border:1px solid var(--ac); padding:6px 9px 5px; }
+  .rtitle{ font-family:'VT323',monospace; font-size:44px; line-height:.9; text-transform:uppercase; letter-spacing:1px;
+    color:var(--ac); text-shadow:3px 3px 0 #02060c; margin:14px 0 0; }
+  .pxdiv{ display:flex; align-items:center; gap:6px; margin:16px 0 18px; }
+  .pxdiv i{ width:5px;height:5px; background:var(--ac); box-shadow:0 0 6px var(--acg); }
+  .pxdiv i:nth-child(2),.pxdiv i:nth-child(4){ opacity:.5; transform:translateY(-3px); }
+  .pxdiv i:nth-child(3){ width:7px;height:7px; }
+  .pxdiv::after{ content:""; flex:1; height:2px; background:linear-gradient(90deg,var(--ac),rgba(0,0,0,0)); opacity:.4; }
+  .rtext{ font-family:'VT323',monospace; font-size:22px; line-height:1.5; color:var(--txt); }
+  .rtext::first-letter{ font-family:'Press Start 2P',monospace; font-size:1.7em; line-height:1; color:var(--ac);
+    float:left; margin:7px 13px 3px 0; text-shadow:2px 2px 0 #02060c; }
+  .voice .rtext{ color:#d9c3b3; }
+  .cur{ display:inline-block; color:var(--ac); animation:blink .9s steps(1) infinite; margin-left:2px; }
+
+  .rnav{ display:flex; align-items:center; gap:10px; padding:11px 14px; border-top:2px solid #14203a; }
+  .rind{ margin-left:auto; font-family:'Press Start 2P',monospace; font-size:8px; letter-spacing:1px; color:var(--dim); }
+
+  @keyframes blink{ 50%{ opacity:.15; } }
+  @keyframes fadein{ from{opacity:0;} to{opacity:1;} }
+  @keyframes slin{ from{opacity:0; transform:translateY(14px);} to{opacity:1; transform:none;} }
+  @keyframes pop{ 0%{opacity:0; transform:translateY(9px) scale(.985);} 100%{opacity:1; transform:none;} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- ── archive landing ── -->
+    <div class="archive chamf">
+      <div class="ah">
+        <span class="dot"></span>
+        <span class="t">CHRONICLE&nbsp;ARCHIVE</span>
+        <span class="x">▤ ▤ ▤</span>
+      </div>
+      <div class="ah-cap">— SELECT A VOLUME —</div>
+      <div class="slates">
+        <div class="slate teal" onclick="openReader('world')">
+          <svg class="sig" viewBox="0 0 16 16"><path d="M7 1h2v3h-2zM7 12h2v3h-2zM1 7h3v2h-3zM12 7h3v2h-3zM6 3h4v2h-4zM6 11h4v2h-4zM3 6h2v4h-2zM11 6h2v4h-2zM6 6h4v4h-4z" fill="currentColor"/></svg>
+          <div class="s-t">WORLD<br>SCRIPTURE</div>
+          <div class="s-s">The Galactic Record</div>
+          <div class="s-meta">▸ 3 ENTRIES</div>
+          <div><span class="s-go">OPEN ▶</span></div>
+        </div>
+        <div class="slate amber" onclick="openReader('our')">
+          <svg class="sig" viewBox="0 0 16 16"><path d="M2 2h2v2h-2zM12 2h2v2h-2zM2 12h2v2h-2zM12 12h2v2h-2zM7 2h2v2h-2zM7 12h2v2h-2zM2 7h2v2h-2zM12 7h2v2h-2zM6 6h4v4h-4zM7 7h2v2h-2z" fill="currentColor"/></svg>
+          <div class="s-t">OUR<br>SCRIPTURE</div>
+          <div class="s-s">Alex's Telling</div>
+          <div class="s-meta">▸ 3 ENTRIES</div>
+          <div><span class="s-go">OPEN ▶</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── reader ── -->
+    <div id="reader" onclick="if(event.target===this) closeReader()">
+      <div class="rframe">
+        <i class="riv tl"></i><i class="riv tr"></i><i class="riv bl"></i><i class="riv br"></i>
+        <div class="rpanel">
+          <div class="rhead">
+            <div class="rtabs">
+              <button class="pxbtn tab" data-vol="world" aria-current="true">World</button>
+              <button class="pxbtn tab" data-vol="our">Our</button>
+            </div>
+            <button class="pxbtn rclose" onclick="closeReader()">✕</button>
+          </div>
+          <div class="rbody" id="rbody"></div>
+          <div class="rnav">
+            <button class="pxbtn" id="rprev" onclick="flip(-1)">◀ Prev</button>
+            <button class="pxbtn" id="rnext" onclick="flip(1)">Next ▶</button>
+            <span class="rind" id="rind"></span>
+          </div>
+          <div class="scan"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const SCRIP = {
+  world: [
+    {cy:'Cycle 41', t:'The Northern Reaches', x:'Voidnav fleets pressed the Everbloom border and seized the (3,-2) holdfast. Everbloom’s western colonies fell quiet, and a long silence settled over the frontier.'},
+    {cy:'Cycle 40', t:'The Aurelian Pact', x:'Eden continued its quiet expansion, founding a fourth colony beyond the Aurelian screen. Aurelia and Natlich formalized a grain pact that reshaped the southern trade lanes.'},
+    {cy:'Cycle 38', t:'The Spire Rises', x:'ALEX’s holdings reached sixteen sectors. A war-spire was raised at the northern gate, its shadow falling across contested ground.'},
+  ],
+  our: [
+    {cy:'Cycle 41', t:'We Let Them Overextend', x:'We didn’t lose ground at the border — we let Voidnav pour into it. Their spearhead sits six hexes from supply now. I want the war-spire finished before they notice how thin they’ve gone.'},
+    {cy:'Cycle 40', t:'Eden, Again', x:'Eden keeps growing and nobody is stopping them. I flagged it for you twice. We are not the ones who should be policing Aurelia’s grain deals — but somebody will have to.'},
+    {cy:'Cycle 38', t:'Sixteen Sectors', x:'Sixteen sectors. Quietly proud of this one. Energy runs tight, though — keep asking me to build and something is going to sleep. I’ll choose what, unless you tell me otherwise.'},
+  ],
+};
+let state = { vol:'world', i:0 };
+function renderReader(){
+  const list = SCRIP[state.vol], e = list[state.i], body = $('rbody');
+  document.querySelector('.rframe').classList.toggle('vol-our', state.vol==='our');
+  const xmit = state.vol==='our'
+    ? `<div class="xmit"><i></i>INCOMING TRANSMISSION // ALEX</div>`
+    : `<div class="xmit"><i></i>GALACTIC RECORD // VERIFIED</div>`;
+  body.className = 'rbody' + (state.vol==='our' ? ' voice' : '');
+  body.innerHTML = `${xmit}<div class="rcycle">${e.cy.toUpperCase()}</div><div class="rtitle">${e.t}</div>`
+    + `<div class="pxdiv"><i></i><i></i><i></i><i></i></div>`
+    + `<div class="rtext">${e.x}<span class="cur">▮</span></div>`;
+  body.scrollTop = 0;
+  $('rind').textContent = `${String(state.i+1).padStart(2,'0')} / ${String(list.length).padStart(2,'0')}`;
+  $('rprev').disabled = state.i===0; $('rnext').disabled = state.i===list.length-1;
+  document.querySelectorAll('.rtabs button').forEach(b=>b.setAttribute('aria-current', b.dataset.vol===state.vol?'true':'false'));
+}
+function openReader(vol){ state.vol=vol||'world'; state.i=0; $('reader').classList.add('on'); renderReader(); }
+function closeReader(){ $('reader').classList.remove('on'); }
+function flip(d){ const n=SCRIP[state.vol].length; state.i=Math.max(0,Math.min(n-1,state.i+d)); renderReader(); }
+window.openReader=openReader; window.closeReader=closeReader; window.flip=flip;
+document.querySelectorAll('.rtabs button').forEach(b=> b.addEventListener('click', ()=>{ state.vol=b.dataset.vol; state.i=0; renderReader(); }));
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeReader(); if(e.key==='ArrowLeft') flip(-1); if(e.key==='ArrowRight') flip(1); });
+</script>
+</body>
+</html>

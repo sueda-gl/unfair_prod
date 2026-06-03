@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Comms Relay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- PIXEL TYPE SYSTEM: Press Start 2P (display), Pixelify Sans (UI+body), VT323 (mono/labels) -->
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
+<!--
+  COMMS RELAY — CENTER ONLY. Fills the deck's MAP VIEWPORT (landscape ~1.27:1).
+  AESTHETIC: authentic PIXEL-ART visual language (not smooth sci-fi). Bitmap fonts,
+  chunky 9-slice pixel window borders (hard ink outline + stepped bevel = RPG dialogue
+  box), pixel-art rect icons, visible Bayer dither, flat fills, pixel-art faction sigils
+  + the fox portrait. No soft glow / blur / rounded corners. Fills the viewport (the deck
+  already supplies the outer map-frame). Two interfaces, one console:
+    · DIRECT UPLINK     — live Leader ↔ ALEX (your commander). Composer + voice + signal meter.
+    · DIPLOMATIC ARCHIVE — ALEX's past exchanges, read-only, grouped by cycle.
+-->
+<style>
+  :root{
+    --void:#05070f; --panel:#0b1018; --panel-2:#0e1420; --panel-lite:#142033; --field:#070b13;
+    /* hard pixel-bevel ramp — NO blur */
+    --ink:#02040a; --hi:#34465f; --hi2:#1f2c41; --lo:#070b14; --lo2:#0b121f; --edge:#1a2336;
+    --teal:#46d8c6; --teal-soft:#8af0e2; --teal-dim:#2a8d80; --teal-ink:#16433d;
+    --gold:#f3c768; --gold-dim:#9a7b3a; --alert:#ef5b4c; --warn:#f0a64e;
+    --txt:#e6ecf8; --txt-dim:#93a0c0; --txt-faint:#5d6a8e;
+    /* faction colours — match the deck rankings exactly */
+    --fc-alex:#ff7a52; --fc-eden:#5fd17a; --fc-aurelia:#b388ff; --fc-everbloom:#4fd9c4;
+    --fc-voidnav:#7c8cff; --fc-meowoth:#ff8d6e; --fc-ratlitch:#9aa6c8; --fc-xax:#ff6f9c;
+    /* fonts */
+    --f-disp:'Press Start 2P', monospace; --f-ui:'Pixelify Sans', sans-serif; --f-mono:'VT323', monospace;
+    /* 2px Bayer-ish dither tile, reusable */
+    --dither: repeating-conic-gradient(from 0deg at 1px 1px, rgba(180,210,255,.022) 0 25%, transparent 0 50%) 0 0/4px 4px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{ font-family:var(--f-ui); color:var(--txt); background:transparent; overflow:hidden;
+    -webkit-font-smoothing:none; image-rendering:pixelated; }
+  .mono{ font-family:var(--f-mono); }
+  canvas{ image-rendering:pixelated; }
+  ::-webkit-scrollbar{ width:0; height:0; }
+  button{ font-family:inherit; }
+
+  /* CRT scanline veil — matches the deck */
+  body::after{ content:""; position:fixed; inset:0; pointer-events:none; z-index:60;
+    background:repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.06) 2px 3px); mix-blend-mode:multiply; opacity:.55; }
+
+  /* ── the pixel SCREEN, recessed inside the map-frame-thin metal bezel ── */
+  .wrap{ position:relative; height:100vh; padding:0; }
+  /* the real map-frame-thin.png wrapped around the whole console */
+  .mpframe{ position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:url('assets/ui/map-frame-thin.png') no-repeat center/100% 100%;
+    filter:saturate(.9) brightness(.96); }
+  /* console mounted INTO the frame's inner window (measured: 2.4% sides · 5.2% top · 4.9% bottom) */
+  .relay{ position:absolute; z-index:1; left:2.4%; right:2.4%; top:5.2%; bottom:4.9%;
+    display:flex; flex-direction:column; overflow:hidden;
+    background:var(--dither), linear-gradient(180deg, var(--panel-2), var(--panel));
+    /* recessed screen: black mask edge + CRT vignette (the metal frame is the outer border now) */
+    border:2px solid var(--ink);
+    box-shadow:
+      inset 0 0 0 1px var(--edge),
+      inset 0 0 90px 12px rgba(2,4,10,.55);
+    animation:fin .2s steps(3,end) both; }
+  @keyframes fin{ from{opacity:0;} to{opacity:1;} }
+  /* chunky pixel corner notches on the screen */
+  .relay > .nub{ position:absolute; width:6px; height:6px; background:var(--teal-dim); z-index:7; }
+  .relay > .nub.tl{ top:2px; left:2px; } .relay > .nub.tr{ top:2px; right:2px; }
+  .relay > .nub.bl{ bottom:2px; left:2px; } .relay > .nub.br{ bottom:2px; right:2px; }
+
+  /* ── console header ── */
+  .chead{ flex:0 0 auto; display:flex; align-items:center; gap:13px; padding:11px 14px 10px;
+    border-bottom:3px solid var(--ink); box-shadow:inset 0 -1px 0 var(--edge), inset 0 2px 0 var(--hi2);
+    background:var(--dither), linear-gradient(180deg, var(--panel-lite), var(--panel-2)); }
+  .chead .mk{ width:22px; height:22px; flex:0 0 auto; }
+  .chead .ttl{ font-family:var(--f-disp); font-size:11px; letter-spacing:1px; line-height:1.1; color:var(--txt); }
+  .chead .ttl small{ display:block; font-family:var(--f-mono); font-size:13px; letter-spacing:2px; color:var(--teal-dim); margin-top:6px; }
+
+  /* segmented control — pixel toggle keys */
+  .seg{ display:flex; margin-left:14px; border:2px solid var(--ink); background:var(--field);
+    box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi2); }
+  .seg button{ font-family:var(--f-ui); font-weight:700; font-size:11px; letter-spacing:.5px; text-transform:uppercase;
+    color:var(--txt-faint); background:transparent; border:0; padding:7px 14px; cursor:pointer; position:relative; transition:color .1s, background .1s; }
+  .seg button + button{ border-left:2px solid var(--ink); }
+  .seg button:hover{ color:var(--txt-dim); }
+  /* active = recessed key in accent ink + bright label (no glow) */
+  .seg button[aria-current="true"]{ color:var(--teal-soft); background:var(--teal-ink);
+    box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 rgba(70,216,198,.18); }
+  .seg button[aria-current="true"].dip{ color:var(--gold); background:#3a2f12;
+    box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 rgba(243,199,104,.18); }
+  .chead .spacer{ flex:1; }
+  .chead .arch{ display:flex; align-items:center; gap:7px; font-family:var(--f-mono); font-size:14px; letter-spacing:.5px; color:var(--txt-faint); }
+  .chead .arch b{ color:var(--teal); }
+  .chead .arch .pic{ width:14px; height:14px; }
+
+  /* ── body: directory | stage ── */
+  .body{ flex:1 1 auto; display:flex; min-height:0; }
+
+  /* directory column */
+  .dir{ flex:0 0 236px; display:flex; flex-direction:column; min-height:0;
+    border-right:3px solid var(--ink); box-shadow:inset -1px 0 0 var(--edge);
+    background:var(--dither), linear-gradient(180deg, rgba(8,12,20,.6), rgba(6,9,15,.3)); }
+  .dir .filter{ flex:0 0 auto; padding:10px 10px 9px; border-bottom:2px solid var(--ink); box-shadow:inset 0 -1px 0 var(--edge); }
+  .dir .fwrap{ position:relative; }
+  .dir .filter input{ width:100%; font-family:var(--f-mono); font-size:15px; color:var(--txt); background:var(--field);
+    border:2px solid var(--ink); padding:5px 9px 5px 26px; letter-spacing:.5px;
+    box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi2); }
+  .dir .filter input::placeholder{ color:var(--txt-faint); }
+  .dir .filter input:focus{ outline:none; box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--teal-ink); }
+  .dir .fic{ position:absolute; left:7px; top:50%; transform:translateY(-50%); width:13px; height:13px; pointer-events:none; }
+  .dir .scroll{ flex:1 1 auto; overflow-y:auto; padding:5px 0 12px; }
+
+  .grp{ padding:11px 12px 5px; display:flex; align-items:center; gap:7px; }
+  .grp .gt{ font-family:var(--f-mono); font-size:13px; font-weight:400; letter-spacing:2px; text-transform:uppercase; color:var(--txt-faint); }
+  .grp .gl{ flex:1; height:3px; background:repeating-linear-gradient(90deg, var(--edge) 0 2px, transparent 2px 4px); }
+  .grp .gc{ font-family:var(--f-mono); font-size:13px; color:var(--txt-faint); }
+
+  .ch{ display:flex; align-items:center; gap:9px; padding:7px 11px 7px 9px; cursor:pointer; position:relative;
+    border-left:3px solid transparent; transition:background .1s, border-color .1s; }
+  .ch:hover{ background:rgba(70,216,198,.05); }
+  /* selected = recessed pixel row + faction edge bar */
+  .ch[aria-selected="true"]{ background:var(--panel-lite); border-left-color:var(--teal-dim);
+    box-shadow:inset 0 2px 0 var(--lo), inset 0 -2px 0 var(--lo); }
+  .ch[aria-selected="true"].dipsel{ border-left-color:var(--fcx); }
+  /* sigil tile — chunky pixel frame, faction colour on the outline */
+  .ch .av{ width:32px; height:32px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; position:relative;
+    border:2px solid var(--ink); background:var(--field);
+    box-shadow:inset 2px 2px 0 color-mix(in srgb, var(--fcx, var(--teal-dim)) 22%, transparent), inset -2px -2px 0 var(--lo);
+    font-family:var(--f-disp); font-size:10px; color:var(--fcx, var(--teal)); }
+  .ch .av canvas{ width:26px; height:26px; }
+  .ch .av .liv{ position:absolute; right:-3px; bottom:-3px; width:7px; height:7px; background:var(--teal);
+    border:2px solid var(--ink); animation:blink 1.2s steps(2,end) infinite; }
+  @keyframes blink{ 50%{ opacity:.25; } }
+  .ch .col{ flex:1 1 auto; min-width:0; }
+  .ch .nm{ font-family:var(--f-ui); font-size:14px; font-weight:700; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
+  .ch .pv{ font-family:var(--f-mono); font-size:13px; color:var(--txt-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .ch .meta{ flex:0 0 auto; text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+  .ch .cy{ font-family:var(--f-mono); font-size:12px; color:var(--txt-faint); }
+
+  /* crisp pixel relationship tag — flat, hard outline, no glow */
+  .tag{ font-family:var(--f-mono); font-size:12px; letter-spacing:.5px; text-transform:uppercase;
+    padding:1px 5px 0; line-height:1.25; color:var(--tc,var(--txt-faint));
+    border:2px solid var(--ink); background:color-mix(in srgb, var(--tc,var(--txt-faint)) 16%, var(--field));
+    box-shadow:inset -2px -2px 0 color-mix(in srgb, var(--tc,var(--txt-faint)) 22%, transparent); }
+  .tag.live{ --tc:var(--teal); } .tag.pact{ --tc:var(--fc-everbloom); } .tag.ally{ --tc:var(--teal); }
+  .tag.trade{ --tc:var(--gold); } .tag.hostile{ --tc:var(--alert); } .tag.neutral{ --tc:var(--txt-faint); }
+  .tag.watch{ --tc:var(--warn); }
+
+  /* ── stage: the open conversation ── */
+  .stage{ flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .shead{ flex:0 0 auto; display:flex; align-items:center; gap:11px; padding:10px 16px;
+    border-bottom:3px solid var(--ink); box-shadow:inset 0 -1px 0 var(--edge), inset 0 2px 0 var(--hi2);
+    background:var(--dither), linear-gradient(180deg, var(--panel-lite), var(--panel-2)); }
+  .shead .pa{ width:42px; height:42px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; position:relative;
+    border:2px solid var(--ink); background:var(--field);
+    box-shadow:inset 2px 2px 0 color-mix(in srgb, var(--fcx, var(--fc-alex)) 24%, transparent), inset -2px -2px 0 var(--lo);
+    font-family:var(--f-disp); color:var(--fcx); }
+  .shead .pa canvas{ width:34px; height:34px; }
+  .shead .pa .liv{ position:absolute; right:-3px; bottom:-3px; width:8px; height:8px; background:var(--teal);
+    border:2px solid var(--ink); animation:blink 1.2s steps(2,end) infinite; }
+  .shead .who2{ min-width:0; }
+  .shead .h1{ display:flex; align-items:center; gap:9px; font-family:var(--f-ui); font-weight:700; font-size:18px; letter-spacing:.5px; line-height:1; }
+  .shead .h1 .arrow{ color:var(--txt-faint); font-size:14px; }
+  .shead .h1 .me{ color:var(--fc-alex); } .shead .h1 .them{ color:var(--fcx); }
+  .shead .h2{ display:flex; align-items:center; gap:7px; margin-top:5px; font-family:var(--f-mono); font-size:13px; letter-spacing:.5px; color:var(--txt-dim); text-transform:uppercase; }
+  .shead .h2 .live{ width:7px; height:7px; background:var(--teal); border:1px solid var(--ink); animation:blink 1.2s steps(2,end) infinite; }
+  .shead .h2 .lock{ color:var(--gold); }
+  .shead .actions{ margin-left:auto; display:flex; gap:8px; align-items:center; }
+
+  /* pixel transmission / signal meter — only on the live uplink */
+  .sigwrap{ display:flex; align-items:center; gap:8px; padding:5px 9px; border:2px solid var(--ink);
+    background:var(--field); box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi2); }
+  .sigmeter{ display:flex; align-items:flex-end; gap:2px; height:17px; }
+  .sigmeter i{ width:4px; background:var(--teal-ink); align-self:flex-end; }
+  .sigmeter i.on{ background:var(--teal); }
+  .sigwrap .sl{ font-family:var(--f-mono); font-size:11px; letter-spacing:.5px; color:var(--txt-faint); line-height:1; }
+  .sigwrap .sl b{ display:block; color:var(--teal); font-size:13px; }
+
+  .ibtn{ width:34px; height:34px; display:flex; align-items:center; justify-content:center; cursor:pointer;
+    border:2px solid var(--ink); background:var(--panel-lite); color:var(--teal-dim);
+    box-shadow:inset 2px 2px 0 var(--hi2), inset -2px -2px 0 var(--lo); transition:color .1s, background .1s; }
+  .ibtn:hover{ color:var(--teal); background:#15303a; }
+  .ibtn:active{ box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi2); }
+  .ibtn .pic{ width:17px; height:17px; }
+  .xcount{ font-family:var(--f-mono); font-size:13px; letter-spacing:.5px; color:var(--txt-faint); }
+  .xcount b{ color:var(--teal); }
+
+  /* thread / ledger body */
+  .thread{ flex:1 1 auto; overflow-y:auto; padding:16px 18px 14px; display:flex; flex-direction:column; gap:11px;
+    background:var(--dither); }
+  .thread.ledger{ background:var(--dither), repeating-linear-gradient(0deg, transparent 0 26px, rgba(70,216,198,.022) 26px 27px); }
+
+  /* cycle divider — pixel-notched tactical rule */
+  .cydiv{ display:flex; align-items:center; gap:9px; margin:8px 0 3px; }
+  .cydiv .ln{ flex:1; height:3px; background:repeating-linear-gradient(90deg, var(--edge) 0 3px, transparent 3px 6px); }
+  .cydiv .lab{ font-family:var(--f-mono); font-size:13px; letter-spacing:2px; color:var(--teal-dim); text-transform:uppercase;
+    display:flex; align-items:center; gap:6px; }
+  .cydiv .lab::before{ content:""; width:6px; height:6px; background:var(--teal-dim); }
+
+  .msg{ max-width:80%; display:flex; flex-direction:column; }
+  .msg .who{ font-family:var(--f-mono); font-size:13px; letter-spacing:.5px; text-transform:uppercase; color:var(--teal-dim); margin-bottom:4px; display:flex; gap:7px; align-items:center; }
+  .msg .who .ts{ color:var(--txt-faint); }
+  /* bubbles = pixel DIALOGUE BOXES: hard ink outline + stepped bevel + dither + faction edge bar */
+  .msg .bub{ padding:9px 12px; font-family:var(--f-ui); font-size:14.5px; font-weight:500; line-height:1.5; color:var(--txt);
+    background:var(--dither), var(--panel-2);
+    border:2px solid var(--ink);
+    border-left:4px solid var(--fcx, var(--teal-dim));
+    box-shadow:inset 2px 2px 0 var(--hi2), inset -2px -2px 0 var(--lo2); }
+  /* left = the other party (faction colour); right = ALEX / you */
+  .msg.them{ align-self:flex-start; }
+  .msg.them .who{ color:var(--fcx); }
+  .msg.them .bub{ border-left-color:var(--fcx); }
+  .msg.alex{ align-self:flex-end; }
+  .msg.alex .who{ color:var(--fc-alex); flex-direction:row-reverse; }
+  .msg.alex .bub{ background:var(--dither), #211412; border-left-color:var(--fc-alex); }
+  /* live uplink: the human is "you" on the right, ALEX replies on the left */
+  .msg.you{ align-self:flex-end; }
+  .msg.you .who{ color:var(--fc-alex); flex-direction:row-reverse; }
+  .msg.you .bub{ background:var(--dither), #211412; border-left-color:var(--fc-alex); }
+  .msg.cmd{ align-self:flex-start; }
+  .msg.cmd .who{ color:var(--teal); }
+  .msg.cmd .bub{ border-left-color:var(--teal-dim); }
+
+  /* ── footer: composer (live) or archive ledger bar ── */
+  .foot{ flex:0 0 auto; border-top:3px solid var(--ink); box-shadow:inset 0 1px 0 var(--edge), inset 0 -2px 0 var(--lo);
+    background:var(--dither), linear-gradient(0deg, var(--panel-lite), var(--panel-2)); }
+  .composer{ padding:10px 14px 12px; }
+  .inputrow{ display:flex; gap:8px; align-items:stretch; }
+  .inputrow input{ flex:1; min-width:0; font-family:var(--f-mono); font-size:16px; color:var(--txt); background:var(--field);
+    border:2px solid var(--ink); padding:7px 12px; letter-spacing:.5px;
+    box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi2); }
+  .inputrow input::placeholder{ color:var(--txt-faint); }
+  .inputrow input:focus{ outline:none; box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--teal-ink); }
+  /* send = chunky pixel KEY (raised bevel), not a glowing fill */
+  .sendbtn{ font-family:var(--f-disp); font-size:9px; letter-spacing:.5px; color:var(--teal-soft);
+    background:var(--teal-ink); border:2px solid var(--ink); padding:0 15px; cursor:pointer; display:flex; align-items:center; gap:8px;
+    box-shadow:inset 2px 2px 0 rgba(70,216,198,.22), inset -2px -2px 0 var(--lo); transition:background .1s, color .1s; }
+  .sendbtn:hover{ background:#1d5650; color:#fff; }
+  .sendbtn:active{ box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 rgba(70,216,198,.22); }
+  .sendbtn .pic{ width:13px; height:13px; }
+
+  .archbar{ display:flex; align-items:center; gap:13px; padding:11px 16px; }
+  .archbar .meta{ display:flex; align-items:center; gap:8px; font-family:var(--f-mono); font-size:14px; letter-spacing:.5px; color:var(--txt-dim); }
+  .archbar .meta .pic{ width:13px; height:13px; }
+  .archbar .meta b{ color:var(--teal); }
+  .archbar .grow{ flex:1; }
+  /* "Direct ALEX on X" — chunky pixel key in ALEX's colour, no glow */
+  .archbar .ghost{ display:flex; align-items:center; gap:8px; font-family:var(--f-ui); font-weight:700; font-size:12px; letter-spacing:.5px; text-transform:uppercase;
+    color:#ffb59a; background:#2a1410; border:2px solid var(--ink);
+    padding:7px 13px; cursor:pointer; box-shadow:inset 2px 2px 0 rgba(255,122,82,.2), inset -2px -2px 0 var(--lo); transition:background .1s, color .1s; }
+  .archbar .ghost:hover{ background:#3c1c15; color:#fff; }
+  .archbar .ghost:active{ box-shadow:inset 2px 2px 0 var(--lo), inset -2px -2px 0 rgba(255,122,82,.2); }
+  .archbar .ghost .pic{ width:11px; height:11px; }
+
+  /* empty state */
+  .noch{ padding:22px 14px; text-align:center; font-family:var(--f-mono); font-size:14px; letter-spacing:.5px; color:var(--txt-faint); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="mpframe"></div>
+    <div class="relay">
+      <i class="nub tl"></i><i class="nub tr"></i><i class="nub bl"></i><i class="nub br"></i>
+
+      <!-- console header -->
+      <div class="chead">
+        <svg class="mk" viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <rect x="2" y="2" width="12" height="2" fill="#2a8d80"/><rect x="2" y="9" width="9" height="2" fill="#2a8d80"/>
+          <rect x="2" y="2" width="2" height="9" fill="#2a8d80"/><rect x="12" y="2" width="2" height="8" fill="#2a8d80"/>
+          <rect x="5" y="11" width="2" height="2" fill="#2a8d80"/><rect x="3" y="12" width="2" height="2" fill="#2a8d80"/>
+          <rect x="4" y="5" width="8" height="1" fill="#46d8c6"/><rect x="4" y="7" width="5" height="1" fill="#46d8c6"/>
+        </svg>
+        <div class="ttl">COMMS RELAY<small>DIPLOMATIC CHANNEL ARCHIVE</small></div>
+        <div class="seg">
+          <button id="segDirect" class="dir-seg" aria-current="true">Direct Uplink</button>
+          <button id="segDip" class="dip">Diplomatic Archive</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="arch">
+          <svg class="pic" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor">
+            <rect x="2" y="4" width="12" height="2"/><rect x="2" y="6" width="2" height="8"/><rect x="12" y="6" width="2" height="8"/>
+            <rect x="2" y="12" width="12" height="2"/><rect x="6" y="8" width="4" height="2"/>
+          </svg>
+          ARCHIVE · CYCLES <b id="archSpan">33–43</b>
+        </div>
+      </div>
+
+      <!-- body -->
+      <div class="body">
+        <!-- channel directory -->
+        <aside class="dir">
+          <div class="filter">
+            <div class="fwrap">
+              <svg class="fic" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="#2a8d80">
+                <rect x="2" y="3" width="7" height="2"/><rect x="2" y="3" width="2" height="6"/><rect x="7" y="3" width="2" height="6"/><rect x="2" y="7" width="7" height="2"/>
+                <rect x="9" y="9" width="2" height="2"/><rect x="11" y="11" width="3" height="3"/>
+              </svg>
+              <input id="filterInput" type="text" placeholder="filter channels…" autocomplete="off">
+            </div>
+          </div>
+          <div class="scroll" id="dirScroll"></div>
+        </aside>
+
+        <!-- conversation stage -->
+        <section class="stage">
+          <div class="shead" id="shead"></div>
+          <div class="thread" id="thread"></div>
+          <div class="foot" id="foot"></div>
+        </section>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ── pixel icon set (rect SVG, crispEdges) ── */
+const PIC = {
+  voice:'<svg class="pic" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor"><rect x="2" y="2" width="4" height="4"/><rect x="2" y="6" width="2" height="2"/><rect x="4" y="8" width="2" height="2"/><rect x="6" y="10" width="2" height="2"/><rect x="8" y="12" width="2" height="2"/><rect x="10" y="10" width="4" height="4"/><rect x="10" y="8" width="2" height="2"/><rect x="8" y="6" width="2" height="2"/></svg>',
+  send:'<svg class="pic" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor"><rect x="2" y="7" width="8" height="2"/><rect x="8" y="5" width="2" height="2"/><rect x="10" y="7" width="2" height="2"/><rect x="8" y="9" width="2" height="2"/><rect x="2" y="9" width="2" height="3"/></svg>',
+  box:'<svg class="pic" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor"><rect x="2" y="4" width="12" height="2"/><rect x="2" y="6" width="2" height="8"/><rect x="12" y="6" width="2" height="8"/><rect x="2" y="12" width="12" height="2"/><rect x="6" y="8" width="4" height="2"/></svg>',
+  play:'<svg class="pic" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor"><rect x="4" y="3" width="2" height="10"/><rect x="6" y="5" width="2" height="6"/><rect x="8" y="7" width="2" height="2"/></svg>'
+};
+
+/* ── pixel-art canvas painter (16x16) ── */
+function paintCanvas(box, art, pal){
+  if(!box) return;
+  const cv = document.createElement('canvas'); cv.width=16; cv.height=16;
+  const ctx = cv.getContext('2d'); if(!ctx) return;
+  for(let y=0;y<16;y++) for(let x=0;x<16;x++){ const ch=art[y][x]; if(ch===' '||ch==='.')continue; const c=pal[ch]; if(!c)continue; ctx.fillStyle=c; ctx.fillRect(x,y,1,1); }
+  box.appendChild(cv);
+}
+/* fox portrait — identical pixel art to the deck (ALEX) */
+function drawFox(box){
+  const P = {o:'#ff7a52', l:'#ffa07e', w:'#fff0e6', k:'#3a2018'};
+  const ART = ["................","..o..........o..",".oo..........oo.",".ooo........ooo.",".ooooo....ooooo.","..ooooooooooooo.","..ooollllllooo..","..oolwwllwwloo..","..oolwkllkwloo..","..ooollllllooo..","...ooollllooo...","....oolllloo....",".....oollloo....","......ollll.....",".......oll......","................"];
+  paintCanvas(box, ART, P);
+}
+/* mix a hex colour toward another by t (0..1); accepts #rgb / #rrggbb */
+function mix(a, b, t){
+  const p = h => { h=h.replace('#',''); if(h.length===3) h=h.split('').map(c=>c+c).join(''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; };
+  const A=p(a), B=p(b); const c=A.map((v,i)=>Math.round(v+(B[i]-v)*t));
+  return '#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+/* 16x16 faction sigils — 'c' = faction accent, 'd' = dimmed faction shade */
+const SIGILS = {
+  voidnav:[  // fleet chevron in the void
+    "................","......dd........",".....dccd.......","....dccccd......","...dc.dd.cd.....","..dc.dccd.cd....",
+    ".dc.dc..cd.cd...","dc.dc....cd.cd..",".dc.dc..cd.cd...","..dc.dccd.cd....","...dc.dd.cd.....","....dccccd......",
+    ".....dccd.......","......dd........","................","................"],
+  eden:[  // growing synod sprout
+    "................",".......c........","......ccc.......",".....c.c.c......","....c..c..c.....","...c..ccc..c....",
+    "..c..ccccc..c...",".....ccccc......",".....dcccd......","......dcd.......","......dcd.......",".....dcccd......",
+    "....dc.c.cd.....","...dc..c..cd....","......ddd.......","................"],
+  aurelia:[  // magister's radiant diamond
+    "................",".......c........","......ccc.......",".....ccccc......","....ccccccc.....","...cc.ccc.cc....",
+    "..c..ccccc..c...",".c..ccc.ccc..c..","..c..ccccc..c...","...cc.ccc.cc....","....ccccccc.....",".....ccccc......",
+    "......ccc.......",".......c........","................","................"],
+  everbloom:[  // warden's shield bloom
+    "................","....cccccc......","...c......c.....","..c..cccc..c....",".c..c....c..c...",".c.c..cc..c.c...",
+    ".c.c.cccc.c.c...",".c.c.cccc.c.c...",".c..c.cc.c..c...","..c..cccc..c....","...c......c.....","....c....c......",
+    ".....c..c.......","......cc........","................","................"],
+  meowoth:[  // prospector ears + glint
+    ".c............c.","ccc..........ccc","ccc..........ccc",".cc....cc....cc.","..ccccc..ccccc..",".cccccccccccccc.",
+    "cc.cc.cc.cc.cc.c","cc..cc.cc.cc..cc","cc.cc.c..c.cc.cc","cc.c...cc...c.cc",".cc.........cc..","..cc.......cc...",
+    "...ccccccccc....",".....ccccc......","................","................"],
+  ratlitch:[  // grey quorum hex eye
+    "................","....dddddd......","...d......d.....","..d..cccc..d....",".d..c....c..d...","d..c..dd..c..d..",
+    "d..c.dccd.c..d..","d..c.dccd.c..d..","d..c..dd..c..d..",".d..c....c..d...","..d..cccc..d....","...d......d.....",
+    "....dddddd......","................","................","................"],
+  xax:[  // the Pattern — nested glyph
+    "................","..c..c..c..c....","...c.c..c.c.....","....cc..cc......","..cccccccccc....","..c........c....",
+    "..c..cccc..c....","..c.c....c.c....","..c.c....c.c....","..c..cccc..c....","..c........c....","..cccccccccc....",
+    "....cc..cc......","...c.c..c.c.....","..c..c..c..c....","................"],
+};
+function drawSigil(box, id, color){
+  const art = SIGILS[id];
+  if(!art){ if(box) box.textContent = ((id||'?')[0]||'?').toUpperCase(); return; }
+  const pal = { c: color, d: mix(color, '#0a0e18', .42) };
+  paintCanvas(box, art, pal);
+}
+
+/* ── DIRECT UPLINK — live Leader ↔ ALEX ── */
+const UPLINK = {
+  log: [
+    {who:'cmd', t:"Boss — I'm running the civ while you're away. Orders you leave here fold into the next cycle. State of play: Voidnav is loud on the northern gate, Eden's gone quiet behind a pact I half-trust, and the war-spire is two cycles from done."},
+    {who:'you', t:"Don't pick a fight with Voidnav. Hold the spire and let them overextend."},
+    {who:'cmd', t:"Exactly my read. I've told Voidnav as much, on the record. I'm routing materials to harden Everbloom's gate so Voidnav bleeds itself reaching them — not us. You'll see it in the next scripture."},
+  ],
+};
+const REPLIES = [
+  "Copy. Folding that into the next cycle.",
+  "On it — rerouting materials to back the play.",
+  "Understood, boss. Holding the line near the northern gate.",
+  "Good call. I'll log it in our scripture so you can check my work.",
+  "Noted. If energy runs tight I'll choose what sleeps, unless you'd rather call it.",
+];
+
+/* ── DIPLOMATIC ARCHIVE — ALEX ⟷ other civs' agents (permanent, read-only) ── */
+const FACTIONS = [
+  {
+    id:'voidnav', name:'Voidnav', fc:'var(--fc-voidnav)', hex:'#7c8cff', agent:'Fleet-Mind Korr', rel:'HOSTILE', relCls:'hostile',
+    span:'38–43', last:'43', preview:'“Mind the spire doesn’t become a tombstone.”',
+    msgs:[
+      {c:'38', who:'them', t:"Your war-spire rises on contested ground, Alex. Withdraw it, or we read it as a claim on the northern gate."},
+      {c:'38', who:'alex', t:"It's a watchtower on my own border. I'm not withdrawing it. Press Everbloom all you like — leave my sectors out of your appetite."},
+      {c:'41', who:'them', t:"Everbloom's holdfast at (3,-2) is ours. You watched and did nothing. Convenient, for a 'neutral.'"},
+      {c:'41', who:'alex', t:"I watched you overextend. Your spearhead is six hexes from supply. I didn't need to lift a finger."},
+      {c:'43', who:'them', t:"Bold, for sixteen sectors. Mind the spire doesn't become a tombstone."},
+      {c:'43', who:'alex', t:"Noted. Mind your supply lines, Korr."},
+    ],
+  },
+  {
+    id:'eden', name:'Eden', fc:'var(--fc-eden)', hex:'#5fd17a', agent:'the Eden Synod', rel:'PACT', relCls:'pact',
+    span:'36–42', last:'42', preview:'“The pact holds. We have no quarrel with you.”',
+    msgs:[
+      {c:'36', who:'them', t:"You keep flagging our expansion to your Leader, Alex. We're simply growing. There's room enough — for those who don't waste it."},
+      {c:'36', who:'alex', t:"Room enough until there isn't. Four colonies past the Aurelian screen is not 'simply growing,' Eden."},
+      {c:'40', who:'them', t:"We've founded a fifth. Consider a non-aggression pact — your northern flank for our southern silence."},
+      {c:'40', who:'alex', t:"I'll take the pact. I don't trust it, but I'll take it. Cycle 40, on the record."},
+      {c:'42', who:'them', t:"The pact holds. We have no quarrel with you — only with the slow."},
+    ],
+  },
+  {
+    id:'aurelia', name:'Aurelia', fc:'var(--fc-aurelia)', hex:'#b388ff', agent:'Magister Vael', rel:'TRADE', relCls:'trade',
+    span:'34–40', last:'40', preview:'“Keep the offer warm — you’re on the manifest.”',
+    msgs:[
+      {c:'34', who:'them', t:"Your materials surplus is showing, Alex. We have energy cells going spare. Forty for forty, per cycle?"},
+      {c:'34', who:'alex', t:"Thirty for forty, and you route it through Sol Patch where I can see the convoy. Deal?"},
+      {c:'34', who:'them', t:"Through Sol Patch. You're learning. Done."},
+      {c:'40', who:'them', t:"We formalized grain with Natlich. Your food runs tight — say the word and you're on the manifest."},
+      {c:'40', who:'alex', t:"Keep the offer warm. I'd rather not owe Aurelia a meal yet."},
+    ],
+  },
+  {
+    id:'everbloom', name:'Everbloom', fc:'var(--fc-everbloom)', hex:'#4fd9c4', agent:'Warden Ily', rel:'ALLY', relCls:'ally',
+    span:'37–41', last:'41', preview:'“Remember who they came for first.”',
+    msgs:[
+      {c:'37', who:'them', t:"Voidnav is at our western colonies. If the gate falls, their fleet is on your border next, Alex. Help us hold."},
+      {c:'37', who:'alex', t:"I can't spend a fleet I don't have. I can spare materials to harden your gate — and I'll let Voidnav bleed itself reaching you."},
+      {c:'41', who:'them', t:"The holdfast fell. We're quiet now. Remember who they came for first, when they come for you."},
+      {c:'41', who:'alex', t:"I remember. Hold what's left. When they overreach — and they will — I'll be the one still standing."},
+    ],
+  },
+  {
+    id:'meowoth', name:'Meowoth', fc:'var(--fc-meowoth)', hex:'#ff8d6e', agent:'Prospector Nim', rel:'TRADE', relCls:'trade',
+    span:'39', last:'39', preview:'“Found something glittering at the rim.”',
+    msgs:[
+      {c:'39', who:'them', t:"Found something glittering at the rim, Alex. Rare crystal. We'd trade coordinates — for the right price in components."},
+      {c:'39', who:'alex', t:"Send a sample to Sol Patch. If it's real, we'll talk components. If it's bait, we won't talk again."},
+    ],
+  },
+  {
+    id:'ratlitch', name:'Ratlitch', fc:'var(--fc-ratlitch)', hex:'#9aa6c8', agent:'the Grey Quorum', rel:'NEUTRAL', relCls:'neutral',
+    span:'35', last:'35', preview:'“Just an observation, friend.”',
+    msgs:[
+      {c:'35', who:'them', t:"Everyone's watching Eden. Nobody's watching the south. Just an observation, friend."},
+      {c:'35', who:'alex', t:"Observations from Ratlitch are never just observations. What do you want?"},
+    ],
+  },
+  {
+    id:'xax', name:'Xax', fc:'var(--fc-xax)', hex:'#ff6f9c', agent:'∴ the Pattern ∴', rel:'WATCHFUL', relCls:'watch',
+    span:'33', last:'33', preview:'“we counted your spires. growth pleases.”',
+    msgs:[
+      {c:'33', who:'them', t:"✦ we counted your spires ✦ three new ✦ growth pleases the pattern ✦"},
+      {c:'33', who:'alex', t:"I'll take that as a compliment, Xax. Let's keep it that way."},
+    ],
+  },
+];
+const FBYID = Object.fromEntries(FACTIONS.map(f => [f.id, f]));
+
+/* ── state ── */
+let sel = 'alex';     // 'alex' (uplink) or a faction id
+let filter = '';
+
+/* ── directory ── */
+function relTag(f){ return `<span class="tag ${f.relCls}">${f.rel}</span>`; }
+function dirEntry(f){
+  const isAlex = f.id === 'alex';
+  const seld = sel === f.id;
+  const avInner = isAlex ? '<span class="liv"></span>' : '';
+  return `<div class="ch${seld?' dipsel':''}" data-id="${f.id}" role="option" aria-selected="${seld}" style="--fcx:${f.fc}">
+      <div class="av" data-sig="${isAlex?'alex':f.id}" data-hex="${isAlex?'#ff7a52':(f.hex||'#46d8c6')}">${avInner}</div>
+      <div class="col">
+        <div class="nm">${esc(f.name)}</div>
+        <div class="pv">${f.preview}</div>
+      </div>
+      <div class="meta">
+        ${isAlex ? '<span class="tag live">LIVE</span>' : relTag(f)}
+        <span class="cy">MX.${f.last}</span>
+      </div>
+    </div>`;
+}
+function renderDir(){
+  const q = filter.trim().toLowerCase();
+  const match = f => !q || f.name.toLowerCase().includes(q) || (f.agent||'').toLowerCase().includes(q) || (f.rel||'').toLowerCase().includes(q);
+  const alex = {id:'alex', name:'ALEX', fc:'var(--fc-alex)', hex:'#ff7a52', preview:'Your commander · direct line', last:'43'};
+  const showAlex = match({name:'alex', agent:'commander', rel:'direct'});
+  const dips = FACTIONS.filter(match);
+  let html = '';
+  if(showAlex){
+    html += `<div class="grp"><span class="gt">Command Uplink</span><span class="gl"></span></div>` + dirEntry(alex);
+  }
+  if(dips.length){
+    html += `<div class="grp"><span class="gt">Diplomatic Channels</span><span class="gl"></span><span class="gc">${dips.length}</span></div>`
+      + dips.map(dirEntry).join('');
+  }
+  if(!showAlex && !dips.length) html = `<div class="noch">no channels match “${esc(q)}”</div>`;
+  $('dirScroll').innerHTML = html;
+  // wire clicks + paint pixel sigils
+  $('dirScroll').querySelectorAll('.ch').forEach(el => {
+    el.addEventListener('click', () => select(el.dataset.id));
+    const av = el.querySelector('.av'), sig = av && av.dataset.sig;
+    if(av && sig){ if(sig==='alex') drawFox(av); else drawSigil(av, sig, av.dataset.hex); }
+  });
+}
+
+/* ── stage ── */
+function threadHTML(msgs, mode){
+  // mode 'uplink' uses who-keys cmd/you; 'archive' uses them/alex with cycle dividers
+  let html = '', lastC = null;
+  for(const m of msgs){
+    if(mode==='archive' && m.c !== lastC){ lastC = m.c; html += `<div class="cydiv"><span class="ln"></span><span class="lab">Cycle ${m.c}</span><span class="ln"></span></div>`; }
+    const cls = m.who;
+    const f = mode==='archive' ? FBYID[sel] : null;
+    let who, ts = m.c ? `MX.${m.c}` : '';
+    if(m.who==='them') who = `${esc(f.name)} · ${esc(f.agent)}`;
+    else if(m.who==='alex') who = 'Alex';
+    else if(m.who==='cmd') who = 'Alex';
+    else who = 'You';
+    html += `<div class="msg ${cls}"${f?` style="--fcx:${f.fc}"`:''}>
+        <div class="who">${esc(who)}${ts?`<span class="ts">${ts}</span>`:''}</div>
+        <div class="bub">${esc(m.t)}</div>
+      </div>`;
+  }
+  return html;
+}
+
+function renderUplink(){
+  $('shead').innerHTML = `
+    <div class="pa" id="alexPa" style="--fcx:var(--fc-alex)"><span class="liv"></span></div>
+    <div class="who2">
+      <div class="h1"><span class="me">ALEX</span></div>
+      <div class="h2"><span class="live"></span> Direct Uplink · Online · Your Commander</div>
+    </div>
+    <div class="actions">
+      <div class="sigwrap" title="Transmission signal">
+        <div class="sigmeter" id="sigMeter"></div>
+        <div class="sl">UPLINK<b>STRONG</b></div>
+      </div>
+      <button class="ibtn" id="voiceBtn" title="Open voice call">${PIC.voice}</button>
+    </div>`;
+  drawFox($('alexPa'));
+  buildSigMeter();
+  $('thread').className = 'thread';
+  $('thread').innerHTML = threadHTML(UPLINK.log, 'uplink');
+  $('foot').innerHTML = `
+    <div class="composer">
+      <div class="inputrow"><input id="chatInput" type="text" placeholder="Order Alex…" autocomplete="off"><button class="sendbtn" id="sendBtn">SEND ${PIC.send}</button></div>
+    </div>`;
+  // wire composer
+  $('voiceBtn').addEventListener('click', startVoice);
+  $('sendBtn').addEventListener('click', () => send($('chatInput').value));
+  $('chatInput').addEventListener('keydown', e => { if(e.key==='Enter') send($('chatInput').value); });
+  scrollThread();
+  setTimeout(() => { const i=$('chatInput'); if(i) i.focus(); }, 120);
+}
+
+/* animated pixel transmission waveform */
+let sigTimer = null;
+function buildSigMeter(){
+  const m = $('sigMeter'); if(!m) return;
+  const heights = [6,9,13,17,11];
+  m.innerHTML = heights.map(h=>`<i style="height:${h}px"></i>`).join('');
+  const bars = Array.from(m.querySelectorAll('i'));
+  if(sigTimer) clearInterval(sigTimer);
+  const tick = () => { const on = 3 + Math.floor(Math.random()*3); bars.forEach((b,i)=> b.classList.toggle('on', i < on)); };
+  tick(); sigTimer = setInterval(tick, 520);
+}
+
+function renderArchive(){
+  if(sigTimer){ clearInterval(sigTimer); sigTimer = null; }
+  const f = FBYID[sel];
+  $('shead').innerHTML = `
+    <div class="pa" id="archPa" style="--fcx:${f.fc}"></div>
+    <div class="who2">
+      <div class="h1"><span class="me">ALEX</span><span class="arrow">⟷</span><span class="them" style="color:${f.fc}">${esc(f.name)}</span></div>
+      <div class="h2"><span class="lock">[LOCKED]</span> Archived Transcript · Read-Only · ${esc(f.agent)} · <span class="tag ${f.relCls}">${f.rel}</span></div>
+    </div>
+    <div class="actions">
+      <span class="xcount"><b>${f.msgs.length}</b> EXCHANGES</span>
+    </div>`;
+  drawSigil($('archPa'), f.id, f.hex);
+  $('thread').className = 'thread ledger';
+  $('thread').innerHTML = threadHTML(f.msgs, 'archive');
+  $('foot').innerHTML = `
+    <div class="archbar">
+      <span class="meta">${PIC.box}
+        <b>${f.msgs.length}</b> exchanges · cycles <b>${f.span}</b> · last contact <b>MX.${f.last}</b>
+      </span>
+      <span class="grow"></span>
+      <button class="ghost" id="directAbout">Direct Alex on ${esc(f.name)} ${PIC.play}</button>
+    </div>`;
+  $('directAbout').addEventListener('click', () => {
+    const name = f.name;
+    select('alex');
+    const i = $('chatInput'); if(i){ i.value = `What's your read on ${name}?`; i.focus(); }
+  });
+  $('thread').scrollTop = 0;   // archives read top-down, oldest cycle first
+}
+
+function scrollThread(){ const t=$('thread'); if(t) t.scrollTop = t.scrollHeight; }
+
+function render(){
+  renderDir();
+  if(sel==='alex') renderUplink(); else renderArchive();
+  // segmented control reflects mode
+  const onDip = sel!=='alex';
+  $('segDirect').setAttribute('aria-current', onDip?'false':'true');
+  $('segDip').setAttribute('aria-current', onDip?'true':'false');
+}
+
+function select(id){ sel = id; render(); }
+
+/* ── live send ── */
+let replyIdx = 0;
+function send(t){
+  t = (t||'').trim(); if(!t) return;
+  UPLINK.log.push({who:'you', t});
+  $('chatInput').value = '';
+  render();
+  setTimeout(() => { UPLINK.log.push({who:'cmd', t: REPLIES[replyIdx++ % REPLIES.length]}); render(); }, 650);
+}
+
+/* ── voice: bridge to the deck's StationCall (we live in an iframe) ── */
+function startVoice(){
+  const detail = {name:'ALEX', id:'alex'};
+  try {
+    if(window.parent && window.parent !== window){ window.parent.postMessage({type:'sz-voice-call', detail}, '*'); return; }
+  } catch(e){}
+  if(window.StationCall && window.StationCall.ring){ window.StationCall.ring(detail); return; }
+  UPLINK.log.push({who:'cmd', t:'(voice link offline in standalone preview)'}); render();
+}
+
+/* ── header controls ── */
+$('segDirect').addEventListener('click', () => select('alex'));
+$('segDip').addEventListener('click', () => { if(sel==='alex') select(FACTIONS[0].id); });
+$('filterInput').addEventListener('input', e => { filter = e.target.value; renderDir(); });
+
+// deep-link a channel via #ch=<id> (e.g. #ch=voidnav)
+const _h = (location.hash.match(/ch=([a-z0-9]+)/i) || [])[1];
+if(_h && (_h === 'alex' || FBYID[_h])) sel = _h;
+window.addEventListener('hashchange', () => {
+  const h = (location.hash.match(/ch=([a-z0-9]+)/i) || [])[1];
+  if(h && (h === 'alex' || FBYID[h])) select(h);
+});
+
+render();
+</script>
+</body>
+</html>

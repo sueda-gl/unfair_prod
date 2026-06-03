@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Station Zero — Construct (center)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<!--
+  CONSTRUCT — CENTER ONLY. This fills the deck's MAP VIEWPORT (the 3:2 middle).
+  It must NOT include top/bottom bars or left/right rails — those are the deck's
+  fixed chrome and never change between pages. Only the new asset frames go here:
+  Featured asset · the 6 category frames · Recently-Acquired.
+-->
+<style>
+  :root{
+    --teal:#46d8c6; --teal-soft:#8af0e2; --teal-dim:#1f7d72; --teal-glow:rgba(70,216,198,.4);
+    --txt:#e6ecf8; --txt-dim:#8b99bd; --txt-faint:#566186; --line:rgba(70,216,198,.16);
+    --c-sus:#5fd17a; --c-mat:#b388ff; --c-ene:#f3c768; --c-ind:#f0a64e; --c-sci:#7fb6dd; --c-mil:#ef5b4c;
+    --gap:10px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{ font-family:'Oxanium',sans-serif; color:var(--txt); background:transparent; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  .mono{ font-family:'Share Tech Mono',monospace; }
+
+  /* fills the center viewport */
+  .wrap{ height:100vh; padding:4px; display:flex; flex-direction:column; gap:var(--gap); }
+  .cmain{ flex:1; display:flex; gap:var(--gap); min-height:0; }
+
+  /* FEATURED ASSET card (generated frame) */
+  .featured{ height:100%; aspect-ratio:878/1393; flex:0 0 auto; position:relative;
+    background:url('assets/ui/construct-featured-cut.png') no-repeat center/100% 100%; }
+  .feat-render{ position:absolute; left:8%; right:8%; top:9%; height:46%; display:grid; place-items:center; }
+  .crystal{ width:46%; aspect-ratio:1; background:conic-gradient(from 200deg,#6a3fb5,#b388ff,#7c4dd0,#4a2c8f,#b388ff);
+    clip-path:polygon(50% 0,72% 22%,86% 60%,50% 100%,14% 60%,28% 22%); filter:drop-shadow(0 0 18px rgba(179,136,255,.55)); }
+  .feat-info{ position:absolute; left:9%; right:9%; bottom:11%; height:24%; }
+  .feat-info .fn{ font-size:18px; font-weight:800; letter-spacing:1px; }
+  .feat-info .ftag{ display:inline-block; margin-top:5px; font-size:7.5px; letter-spacing:1.8px; font-weight:700; text-transform:uppercase;
+    color:var(--c-sci); border:1px solid rgba(179,136,255,.5); padding:1px 6px; }
+  .feat-info .fd{ margin-top:8px; font-size:10.5px; line-height:1.45; color:var(--txt-dim); }
+
+  /* 6-category grid — each cell is a REAL generated frame (icon/label/slots baked in) */
+  .cats{ flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(3,1fr); gap:var(--gap); min-width:0; }
+  .cat{ position:relative; min-width:0; background-repeat:no-repeat; background-position:center; background-size:100% 100%; }
+  .cprod{ position:absolute; top:12%; right:7%; font-family:'Share Tech Mono'; font-size:12px; text-align:right; line-height:1.05; }
+  .cprod small{ display:block; font-size:7px; color:var(--txt-faint); letter-spacing:1px; }
+  .cthumbs{ position:absolute; left:5%; right:5%; top:40%; bottom:9%; display:flex; gap:2.6%; justify-content:flex-start; align-items:center; }
+  /* containment cell — angular cut-corner slot carved into the frame, accent-rimmed,
+     with a recessed glass well + glowing floor pad the sprite stands on.
+     Shared by the category grid (.cthumb) AND the recently-acquired strip (.recent .rt). */
+  .cthumb, .recent .rt{ position:relative; display:grid; place-items:center;
+    clip-path:polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    background:linear-gradient(145deg,
+      color-mix(in srgb, var(--acc,#6a7a90) 62%, #2c3340) 0%,
+      color-mix(in srgb, var(--acc,#6a7a90) 30%, #232a3a) 42%,
+      color-mix(in srgb, var(--acc,#6a7a90) 14%, #161b27) 100%);
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));
+    transition:transform .14s ease, filter .14s ease; }
+  /* recessed glass well: floor-pad glow + top sheen + scanlines, inset to reveal the accent rim */
+  .cthumb::before, .recent .rt::before{ content:""; position:absolute; inset:1.6px; z-index:0;
+    clip-path:polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    background:
+      radial-gradient(58% 36% at 50% 90%, color-mix(in srgb, var(--acc,#6a7a90) 46%, transparent), transparent 72%),
+      radial-gradient(130% 70% at 50% -8%, color-mix(in srgb, var(--acc,#6a7a90) 16%, transparent), transparent 52%),
+      repeating-linear-gradient(0deg, transparent 0 3px, rgba(0,0,0,.16) 3px 4px),
+      linear-gradient(180deg, #0c1320, #05080f);
+    box-shadow:inset 0 0 20px rgba(0,0,0,.72), inset 0 1px 0 color-mix(in srgb, var(--acc,#6a7a90) 34%, transparent); }
+  /* pedestal baseline the sprite rests on */
+  .cthumb::after, .recent .rt::after{ content:""; position:absolute; z-index:1; left:16%; right:16%; bottom:15%; height:1px;
+    background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--acc,#6a7a90) 75%, transparent), transparent); opacity:.55; }
+  .cthumb img, .recent .rt img{ position:relative; z-index:2; object-fit:contain; image-rendering:pixelated;
+    filter:drop-shadow(0 3px 5px rgba(0,0,0,.7)) drop-shadow(0 0 7px color-mix(in srgb, var(--acc,#6a7a90) 30%, transparent)); }
+  .cthumb:hover, .recent .rt:hover{ transform:translateY(-2px);
+    filter:drop-shadow(0 4px 9px color-mix(in srgb, var(--acc,#6a7a90) 50%, transparent)) brightness(1.06); }
+  .cthumb:hover::before, .recent .rt:hover::before{ box-shadow:inset 0 0 22px rgba(0,0,0,.6), inset 0 1px 0 color-mix(in srgb, var(--acc,#6a7a90) 58%, transparent); }
+  .cthumb:hover::after, .recent .rt:hover::after{ opacity:.95; }
+  /* sizes per context */
+  .cthumb{ width:22%; aspect-ratio:1; flex:0 0 auto; --cut:13%; }
+  .cthumb img{ max-width:76%; max-height:74%; }
+  .feat-img{ max-width:66%; max-height:92%; object-fit:contain; image-rendering:pixelated; filter:drop-shadow(0 0 16px rgba(0,0,0,.55)); }
+
+  /* RECENTLY ACQUIRED strip (generated frame) — cells reuse the containment-cell look, tinted per category */
+  .recent{ width:100%; aspect-ratio:1874/288; position:relative;
+    background:url('assets/ui/construct-recent-cut.png') no-repeat center/100% 100%; }
+  .recent .rthumbs{ position:absolute; left:4.5%; right:3%; top:25%; bottom:13%; display:flex; gap:.85%; align-items:stretch; }
+  .recent .rt{ flex:1; min-width:0; --cut:8px; }
+  .recent .rt img{ max-width:74%; max-height:74%; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="cmain">
+      <!-- FEATURED ASSET (generated frame) -->
+      <div class="featured">
+        <div class="feat-render"><div class="crystal"></div></div>
+        <div class="feat-info">
+          <div class="fn">SOLARIS SPIRE</div>
+          <span class="ftag">▲ Ascendant</span>
+          <div class="fd">Harnesses stellar energy to empower nearby sectors and structures.</div>
+        </div>
+      </div>
+      <!-- 6-CATEGORY GRID (generated frames) -->
+      <div class="cats" id="cats"></div>
+    </div>
+    <!-- RECENTLY ACQUIRED (generated frame) -->
+    <div class="recent"><div class="rthumbs" id="rthumbs"></div></div>
+  </div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+
+// 6 category frames (icon/label/slots baked into each PNG); we overlay production + thumbs
+const CATS = [
+  {k:'sustenance', prod:'+24', unit:'FOOD',   c:'var(--c-sus)'},
+  {k:'materials',  prod:'+46', unit:'MAT',    c:'var(--c-mat)'},
+  {k:'energy',     prod:'+38', unit:'ENERGY', c:'var(--c-ene)'},
+  {k:'industry',   prod:'+52', unit:'INFL',   c:'var(--c-ind)'},
+  {k:'science',    prod:'+18', unit:'RSCH',   c:'var(--c-sci)'},
+  {k:'military',   prod:'+60', unit:'DEF',    c:'var(--c-mil)'},
+];
+// render the category frames, each with an empty slot row to fill with real sprites
+$('cats').innerHTML = CATS.map(c=>`
+  <div class="cat" data-cat="${c.k}" style="background-image:url('assets/ui/cat-${c.k}-cut.png'); --acc:${c.c}">
+    <div class="cprod" style="color:${c.c}">${c.prod} ${c.unit}<small>/ CYCLE</small></div>
+    <div class="cthumbs"></div>
+  </div>`).join('');
+
+// ── REAL AGENT-GENERATED ASSETS ─────────────────────────────────────────────
+// Primary source: the live game (GET /api/map/entities). Fallback (when the DB
+// has no entities but sprites exist on disk): the agent's generated PNGs.
+const DOMAIN2CAT = { agriculture:'sustenance', energy:'energy', industry:'industry', science:'science', military:'military' };
+// fallback (DB empty): the agent's on-disk sprites, re-classified by what each
+// actually depicts and ordered best-/on-style-first so each category leads with a
+// fitting tile. Grid shows the first 4 of a category; off-style sprites sit last.
+const FALLBACK = [
+  // ENERGY (reactor is the featured pick — matches the Solaris/stellar-energy card)
+  {s:'/generated/entity_5b3234db-7d98-4ed3-a293-32440af8ffee.png', c:'energy'},       // golden reactor
+  {s:'/generated/entity_6c6fc3ec-5e1c-466d-9232-2e1fc90e3391.png', c:'energy'},       // charged vial
+  // SCIENCE (grand academies + an exotic research bloom)
+  {s:'/generated/entity_76a202a0-ed22-440b-afa7-e5d4d8b86c3e.png', c:'science'},      // golden cathedral / academy
+  {s:'/generated/entity_ce91254a-816c-417d-9145-c3fcedce1fb2.png', c:'science'},      // golden domed hall
+  {s:'/generated/entity_0cfafc2e-0f2b-4476-b0fd-ce7790958e7f.png', c:'science'},      // purple bloom (specimen)
+  // MATERIALS (raw extraction — ore rig + crystal mineral, moved from science)
+  {s:'/generated/entity_f81540b5-0706-4fbe-9422-342cb6e7bd29.png', c:'materials'},    // ore/coil rig
+  {s:'/generated/entity_b42709e7-3b69-414e-b0cf-02ce867446ad.png', c:'materials'},    // crystal cluster (raw mineral)
+  // INDUSTRY (foundries — red structure moved from military: it's a works, not a weapon)
+  {s:'/generated/entity_e2419c00-5ff5-49f3-af30-028a7b899dc5.png', c:'industry'},     // dark forge
+  {s:'/generated/entity_01e814d7-28d6-4d8c-9ee1-2e92f66ed3ed.png', c:'industry'},     // red foundry structure
+  // MILITARY (war machines)
+  {s:'/generated/entity_600f9661-6eec-412a-bfc8-3fb04ad30c06.png', c:'military'},     // cyan automaton / mech
+  {s:'/generated/entity_a14c5116-7539-4513-a479-38f3b74db693.png', c:'military'},     // red-eye drone
+  // SUSTENANCE (flora/fauna/food — clean pixel plants lead; pixel cows, then off-style cartoon cows last)
+  {s:'/generated/entity_bd4ca755-5fd6-4e4b-ab15-38fe0541f5af.png', c:'sustenance'},   // plant sprout
+  {s:'/generated/entity_ede7ad26-ed92-48f5-88c2-ea351be49c28.png', c:'sustenance'},   // tree
+  {s:'/generated/entity_b3479620-44e3-41f7-999b-5c40ce9f2f75.png', c:'sustenance'},   // corn
+  {s:'/generated/entity_d3c983a5-5713-45f7-90d0-492d8ffd5e89.png', c:'sustenance'},   // bush
+  {s:'/generated/entity_ed181c34-06ca-495e-9388-34d8092b0acf.png', c:'sustenance'},   // antlered creature
+  {s:'/generated/entity_7be7256f-5905-46c3-baee-700ca2bfd960.png', c:'sustenance'},   // green sprout-creature
+  {s:'/generated/entity_515e7be0-dc7d-4bc0-b0b8-4abdc557cd74.png', c:'sustenance'},   // small animal
+  {s:'/generated/entity_ac728da7-eaf1-4bb1-b707-541a366c490f.png', c:'sustenance'},   // cow (pixel)
+  {s:'/generated/entity_8fe03d23-bece-47cc-9543-251eb6d9a8ec.png', c:'sustenance'},   // cow (pixel)
+  {s:'/generated/entity_e6397da3-64ef-4620-a431-eb0593c17973.png', c:'sustenance'},   // cow (pixel)
+  {s:'/generated/entity_587f7269-3712-4b4b-b4b9-1ea4294dbcb8.png', c:'sustenance'},   // cow (pixel)
+  {s:'/generated/entity_597f9e61-fa04-4aac-ac87-05ab4450ad64.png', c:'sustenance'},   // cow (cartoon — off-style, de-featured)
+  {s:'/generated/entity_93609ee4-41a4-4e6a-b5de-d7565aca9eee.png', c:'sustenance'},   // cow (cartoon — off-style, de-featured)
+];
+
+let _lastSig = '';
+async function loadEntities(){
+  let ents = [];
+  try {
+    const r = await fetch('/api/map/entities');
+    if(r.ok){ const d = await r.json(); if(Array.isArray(d) && d.length) ents = d.map(e=>({sprite:e.sprite_url, cat:DOMAIN2CAT[e.domain]||null})); }
+  } catch(e){ /* no server (standalone) → fall back */ }
+  if(!ents.length) ents = FALLBACK.map(x=>({sprite:x.s, cat:x.c}));
+  const sig = ents.map(e=>e.sprite+':'+(e.cat||'')).join('|');
+  if(sig===_lastSig) return;   // unchanged → skip re-render (no flicker)
+  _lastSig = sig;
+  placeEntities(ents);
+}
+function placeEntities(ents){
+  const keys = CATS.map(c=>c.k);
+  const byCat = {}; keys.forEach(k=>byCat[k]=[]);
+  let ri = 0;
+  for(const e of ents){
+    let cat = (e.cat && byCat[e.cat]) ? e.cat : null;
+    if(!cat){ cat = keys[ri % keys.length]; ri++; }   // unknown → spread evenly
+    byCat[cat].push(e.sprite);
+  }
+  for(const c of CATS){
+    const el = document.querySelector(`.cat[data-cat="${c.k}"] .cthumbs`); if(!el) continue;
+    el.innerHTML = (byCat[c.k]||[]).slice(0,4).map(s=>`<div class="cthumb"><img src="${s}" alt=""></div>`).join('');
+  }
+  // featured: a notable STRUCTURE (not a cow) — first non-sustenance asset
+  const feat = ents.find(e=>e.cat && e.cat!=='sustenance') || ents[0];
+  const fr = document.querySelector('.feat-render'); if(fr && feat) fr.innerHTML = `<img class="feat-img" src="${feat.sprite}" alt="">`;
+  // recently acquired: a varied sample (one per category, then fill)
+  const sample = []; const seen = {};
+  for(const e of ents){ if(e.cat && !seen[e.cat]){ seen[e.cat]=1; sample.push(e); } }
+  for(const e of ents){ if(sample.length>=10) break; if(!sample.includes(e)) sample.push(e); }
+  const rt = $('rthumbs'); if(rt) rt.innerHTML = sample.slice(0,10).map(e=>{
+    const acc = (CATS.find(c=>c.k===e.cat)||{}).c || '#6a7a90';   // tint each cell to its category
+    return `<div class="rt" style="--acc:${acc}"><img src="${e.sprite}" alt=""></div>`;
+  }).join('');
+}
+loadEntities();
+</script>
+</body>
+</html>
